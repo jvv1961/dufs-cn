@@ -1,3 +1,22 @@
+# dufs-cn
+
+> 本项目基于开源项目 [dufs](https://github.com/sigoden/dufs)（作者 [sigoden](https://github.com/sigoden)，MIT/Apache-2.0 双协议）二次开发，感谢原作者及贡献者。
+>
+> This project is a fork / secondary development of the open-source project [dufs](https://github.com/sigoden/dufs) by [@sigoden](https://github.com/sigoden), licensed under MIT/Apache-2.0. Many thanks to the original author and contributors.
+
+## 二次开发内容 / Customizations
+
+- 全新中文管理界面：双栏文件浏览器、左侧目录树（支持双击展开下级目录、无刷新切换）
+- 用户管理后台与登录页重构（`admin.html` / `login.html`）
+- 文件操作增强：移动（目录选择器）、重命名拆分、行内操作按钮直显
+- 移动端适配：抽屉式目录导航、44px 触控热区
+- 上传下载体验优化：传输面板、断点续传提示、错误码与友好错误提示
+- Docker Compose 与原生 systemd 两种部署方式（见 [DEPLOYMENT.md](DEPLOYMENT.md)）
+
+---
+
+以下为上游项目原始 README / Original README from upstream:
+
 # Dufs
 
 [![CI](https://github.com/sigoden/dufs/actions/workflows/ci.yaml/badge.svg)](https://github.com/sigoden/dufs/actions/workflows/ci.yaml)
