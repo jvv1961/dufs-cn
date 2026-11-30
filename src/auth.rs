@@ -1,4 +1,4 @@
-use crate::{args::Args, server::Response, utils::unix_now};
+use crate::{server::Response, utils::unix_now};
 
 use anyhow::{anyhow, bail, Result};
 use base64::{engine::general_purpose::STANDARD, Engine as _};
@@ -128,6 +128,56 @@ impl AccessControl {
 
     pub fn has_users(&self) -> bool {
         !self.users.is_empty()
+    }
+
+    pub fn has_hashed_password(&self) -> bool {
+        self.use_hashed_password
+    }
+
+    /// Internal account records used by the administrator user store. Password
+    /// hashes never leave the server; API responses only expose usernames.
+    pub fn user_records(&self) -> Vec<(String, String)> {
+        self.users
+            .iter()
+            .map(|(user, (pass, _))| (user.clone(), pass.clone()))
+            .collect()
+    }
+
+    /// Verify credentials submitted by the HTML login form. Basic/Digest
+    /// authentication remains available for WebDAV and API clients.
+    pub fn verify_login(&self, user: &str, pass: &str) -> bool {
+        let Some((auth_pass, _)) = self.users.get(user) else {
+            return false;
+        };
+        if auth_pass.starts_with("$6$") {
+            sha_crypt::ShaCrypt::SHA512
+                .verify_password(pass.as_bytes(), auth_pass.as_str())
+                .is_ok()
+        } else {
+            pass == auth_pass
+        }
+    }
+
+    /// Create a signed, expiring session for the browser login cookie. The
+    /// dedicated scope prevents a download token from being used as a session.
+    pub fn create_session(&self, user: &str) -> Result<String> {
+        self.generate_token("\0dufs-browser-session", user)
+    }
+
+    /// Authenticate a browser session and apply the user's normal path rules.
+    pub async fn guard_session(
+        &self,
+        token: &str,
+        path: &str,
+        method: &Method,
+        root: &Path,
+    ) -> Option<(String, Option<AccessPaths>)> {
+        let (user, ap) = self.verify_token(token, "\0dufs-browser-session").ok()?;
+        // A valid identity must remain distinguishable from an invalid session
+        // when this particular path is read-only. Otherwise the server turns a
+        // 403 permission failure into a misleading 401 login challenge.
+        let access = ap.guard(path, method, Some(root)).await;
+        Some((user, access))
     }
 
     /// Returns the guarded `(user, access_paths, via_token, stale)`. `via_token`
@@ -612,8 +662,8 @@ impl AccessPerm {
     }
 }
 
-pub fn www_authenticate(res: &mut Response, args: &Args, stale: bool) -> Result<()> {
-    if args.auth.use_hashed_password {
+pub fn www_authenticate(res: &mut Response, stale: bool, use_hashed_password: bool) -> Result<()> {
+    if use_hashed_password {
         let basic = HeaderValue::from_str(&format!("Basic realm=\"{REALM}\""))?;
         res.headers_mut().insert(WWW_AUTHENTICATE, basic);
     } else {
@@ -979,12 +1029,12 @@ fn create_nonce() -> Result<String> {
     Ok(n[..NONCE_LEN].to_string())
 }
 
-fn split_account_paths(s: &str) -> Option<(&str, &str)> {
+pub(crate) fn split_account_paths(s: &str) -> Option<(&str, &str)> {
     let i = s.find("@/")?;
     Some((&s[0..i], &s[i + 1..]))
 }
 
-fn split_rules(rules: &[&str]) -> Vec<String> {
+pub(crate) fn split_rules(rules: &[&str]) -> Vec<String> {
     let mut output = vec![];
     for rule in rules {
         let parts: Vec<&str> = rule.split('|').collect();
@@ -1472,10 +1522,8 @@ mod tests {
 
     #[test]
     fn test_www_authenticate_stale_flag() {
-        let args = Args::default();
-
         let mut res = Response::default();
-        www_authenticate(&mut res, &args, true).unwrap();
+        www_authenticate(&mut res, true, false).unwrap();
         let challenges: Vec<&str> = res
             .headers()
             .get_all(WWW_AUTHENTICATE)
@@ -1485,7 +1533,7 @@ mod tests {
         assert!(challenges.iter().any(|v| v.contains("stale=true")));
 
         let mut res = Response::default();
-        www_authenticate(&mut res, &args, false).unwrap();
+        www_authenticate(&mut res, false, false).unwrap();
         let challenges: Vec<&str> = res
             .headers()
             .get_all(WWW_AUTHENTICATE)

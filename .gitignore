@@ -1,2 +1,7 @@
 /target
+/build
+/config.yaml
 /.vscode
+/config/
+/output/
+/.playwright-cli/

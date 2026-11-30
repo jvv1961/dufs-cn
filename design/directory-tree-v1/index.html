@@ -1,0 +1,450 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dufs · 目录树设计原型</title>
+  <style>
+    :root {
+      --primary: #2e63d8;
+      --primary-dark: #2455bd;
+      --primary-soft: #edf3ff;
+      --page: #f5f7fb;
+      --surface: #ffffff;
+      --text: #202b3c;
+      --muted: #5f6f84;
+      --subtle: #8a98aa;
+      --line: #e1e7f0;
+      --green: #259b72;
+      --shadow: 0 1px 2px rgba(27, 43, 72, .03), 0 5px 20px rgba(27, 43, 72, .025);
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; }
+    body {
+      color: var(--text);
+      background: var(--page);
+      font-family: Inter, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+      font-size: 14px;
+      -webkit-font-smoothing: antialiased;
+    }
+    button, input { font: inherit; }
+    button { color: inherit; }
+    button, a { -webkit-tap-highlight-color: transparent; }
+    button { cursor: pointer; }
+    .icon { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; flex: 0 0 auto; }
+    .icon.small { width: 15px; height: 15px; }
+    .icon.large { width: 21px; height: 21px; }
+    .svg-defs { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+    .topbar {
+      height: 68px;
+      background: rgba(255, 255, 255, .98);
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      padding: 0 32px;
+      position: relative;
+      z-index: 20;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; min-width: 134px; }
+    .brand-logo { width: 34px; height: 34px; }
+    .brand-name { font-size: 25px; line-height: 1; font-weight: 750; letter-spacing: -.8px; }
+    .topnav { height: 100%; display: flex; align-items: stretch; gap: 28px; }
+    .nav-item {
+      border: 0; background: transparent; padding: 0 2px; position: relative;
+      color: var(--muted); font-size: 13px; font-weight: 500;
+    }
+    .nav-item.active { color: var(--primary); font-weight: 650; }
+    .nav-item.active::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--primary); }
+    .account { margin-left: auto; display: flex; align-items: center; gap: 9px; color: #526177; font-size: 13px; }
+    .avatar { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; background: var(--primary-soft); color: var(--primary); font-weight: 700; }
+    .account .chevron { color: #93a0b0; width: 13px; }
+
+    .workspace { display: grid; grid-template-columns: 240px minmax(0, 1fr); min-height: calc(100vh - 68px); }
+    .sidebar {
+      background: #fbfcfe;
+      border-right: 1px solid var(--line);
+      min-width: 0;
+      height: calc(100vh - 68px);
+      position: sticky;
+      top: 0;
+      display: flex;
+      flex-direction: column;
+      z-index: 10;
+    }
+    .sidebar-head { height: 66px; padding: 0 16px 0 20px; display: flex; align-items: center; justify-content: space-between; flex: 0 0 auto; }
+    .sidebar-title { display: flex; align-items: center; gap: 9px; font-size: 14px; font-weight: 650; }
+    .sidebar-title .icon { color: var(--primary); }
+    .collapse-btn, .icon-button {
+      width: 34px; height: 34px; display: inline-grid; place-items: center;
+      border: 0; border-radius: 8px; background: transparent; color: #738299;
+    }
+    .collapse-btn:hover, .icon-button:hover { background: #eef2f8; color: var(--primary); }
+    .tree-scroll { flex: 1; overflow: auto; padding: 3px 10px 18px; scrollbar-width: thin; scrollbar-color: #d4dce8 transparent; }
+    .tree-root { margin-bottom: 14px; }
+    .tree-row {
+      width: 100%; height: 40px; border: 0; border-radius: 8px; background: transparent;
+      display: flex; align-items: center; gap: 7px; padding: 0 10px;
+      color: #526177; text-align: left; position: relative; white-space: nowrap;
+    }
+    .tree-row:hover { background: #f0f4fa; }
+    .tree-row.root { color: #344258; font-weight: 600; margin-bottom: 6px; }
+    .tree-row.active { background: #e9f0ff; color: #255ac7; font-weight: 650; }
+    .tree-row.active::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 0 3px 3px 0; background: var(--primary); }
+    .tree-row .chevron { width: 14px; height: 14px; color: #8997aa; margin-left: -3px; }
+    .tree-row .folder-icon { color: #6c83a5; }
+    .tree-row.active .folder-icon, .tree-row.active .chevron { color: var(--primary); }
+    .tree-row .label { overflow: hidden; text-overflow: ellipsis; }
+    .tree-row .count { margin-left: auto; color: #96a2b2; font-size: 11px; font-weight: 400; }
+    .tree-row.level-1 { padding-left: 13px; }
+    .tree-row.level-2 { padding-left: 29px; }
+    .tree-row.level-3 { padding-left: 45px; }
+    .tree-spacer { width: 14px; flex: 0 0 auto; }
+    .tree-children { position: relative; }
+    .tree-children.nested::before { content: ""; position: absolute; top: 0; bottom: 5px; left: 24px; width: 1px; background: #e5eaf2; }
+    .sidebar-foot { margin: 0 16px; padding: 16px 2px 18px; border-top: 1px solid var(--line); color: #8996a7; font-size: 11px; display: flex; align-items: center; gap: 7px; }
+
+    .main { min-width: 0; padding: 25px 30px 30px; }
+    .breadcrumb { height: 22px; display: flex; align-items: center; gap: 7px; color: #7b899b; font-size: 12px; white-space: nowrap; overflow: hidden; }
+    .breadcrumb .home { display: inline-flex; align-items: center; gap: 6px; color: #66758a; }
+    .breadcrumb .current { color: #3f4c60; overflow: hidden; text-overflow: ellipsis; }
+    .breadcrumb .sep { color: #a8b2c0; width: 12px; height: 12px; }
+    .page-heading { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-top: 15px; margin-bottom: 24px; }
+    .heading-copy { min-width: 0; }
+    .title-line { display: flex; align-items: center; gap: 12px; }
+    h1 { margin: 0; font-size: 30px; line-height: 1.25; letter-spacing: -.7px; font-weight: 700; }
+    .privacy { display: inline-flex; align-items: center; gap: 5px; border: 1px solid #dce4ef; background: #f8fafd; color: #6d7d92; border-radius: 6px; padding: 4px 7px; font-size: 11px; white-space: nowrap; }
+    .privacy .icon { width: 12px; height: 12px; }
+    .subtitle { margin-top: 7px; color: var(--muted); font-size: 12px; }
+    .page-actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+    .btn {
+      min-height: 38px; border-radius: 8px; border: 1px solid #dbe2ec; background: var(--surface);
+      padding: 0 12px; display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+      color: #445269; font-size: 12px; font-weight: 550; white-space: nowrap;
+      box-shadow: 0 1px 1px rgba(24, 42, 70, .02);
+    }
+    .btn:hover { border-color: #b9c9e3; color: var(--primary); background: #fbfdff; }
+    .btn.primary { background: var(--primary); color: #fff; border-color: var(--primary); box-shadow: 0 4px 10px rgba(46, 99, 216, .17); }
+    .btn.primary:hover { background: var(--primary-dark); }
+    .mobile-tree-button { display: none; }
+
+    .file-card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); overflow: hidden; }
+    .file-toolbar { min-height: 58px; padding: 10px 16px; display: flex; align-items: center; gap: 14px; border-bottom: 1px solid var(--line); }
+    .search { width: 254px; height: 36px; flex: 0 0 auto; display: flex; align-items: center; gap: 8px; border-radius: 8px; background: #f5f7fa; color: #7c899a; padding: 0 10px; }
+    .search input { border: 0; outline: 0; background: transparent; min-width: 0; width: 100%; color: var(--text); font-size: 12px; }
+    .search input::placeholder { color: #8995a6; }
+    .key { width: 20px; height: 20px; display: grid; place-items: center; border: 1px solid #dbe1e9; border-radius: 5px; background: #fff; color: #98a3b2; font-size: 12px; }
+    .filters { display: flex; align-items: center; gap: 3px; white-space: nowrap; }
+    .filter { border: 0; background: transparent; border-radius: 7px; height: 32px; padding: 0 10px; color: #65748a; font-size: 12px; }
+    .filter strong { font-size: 10px; margin-left: 3px; font-weight: 500; color: #8d99a9; }
+    .filter.active { color: var(--primary); background: var(--primary-soft); font-weight: 600; }
+    .filter.active strong { color: var(--primary); }
+    .sort { margin-left: auto; border: 0; background: transparent; color: #65748a; display: flex; align-items: center; gap: 5px; font-size: 12px; white-space: nowrap; padding: 8px 0 8px 8px; }
+    .file-table { width: 100%; }
+    .table-head, .file-row { display: grid; grid-template-columns: minmax(240px, 1fr) 146px 70px 184px; align-items: center; column-gap: 8px; padding-left: 18px; padding-right: 14px; }
+    .table-head { height: 42px; background: #fbfcfe; border-bottom: 1px solid var(--line); color: #6c7a8e; font-size: 11px; }
+    .table-head > div { display: flex; align-items: center; gap: 4px; }
+    .table-head .operations-head { justify-content: flex-end; padding-right: 8px; }
+    .sort-mark { font-size: 10px; color: #8292aa; }
+    .file-row { min-height: 64px; border-bottom: 1px solid #edf0f5; transition: background .15s ease; }
+    .file-row:hover { background: #fbfdff; }
+    .file-name { display: flex; align-items: center; gap: 11px; min-width: 0; }
+    .file-copy { min-width: 0; }
+    .file-title { color: #2e3a4c; font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.5; }
+    .file-meta { color: #8793a4; font-size: 10px; margin-top: 2px; }
+    .type-icon { width: 34px; height: 34px; border-radius: 8px; display: grid; place-items: center; flex: 0 0 auto; }
+    .type-icon .icon { width: 19px; height: 19px; }
+    .type-folder { background: #edf3ff; color: #3774d5; }
+    .type-image { background: #eaf8f3; color: #26926f; }
+    .type-doc { background: #f0f4f8; color: #6f829b; }
+    .type-pdf { background: #fff0f0; color: #d6606c; }
+    .type-design { background: #f2efff; color: #7b64d5; }
+    .modified, .file-size { color: #66758a; font-size: 11px; white-space: nowrap; }
+    .row-actions { display: flex; align-items: center; justify-content: flex-end; gap: 2px; }
+    .action {
+      width: 32px; height: 34px; border: 0; border-radius: 7px; background: transparent;
+      display: grid; place-items: center; color: #73849b; padding: 0;
+    }
+    .action .icon { width: 17px; height: 17px; }
+    .action:hover { color: var(--primary); background: var(--primary-soft); }
+    .action.delete:hover { color: #cc5361; background: #fff0f1; }
+    .card-footer { min-height: 42px; padding: 0 18px; display: flex; align-items: center; justify-content: space-between; color: #7d8a9b; font-size: 11px; background: #fff; }
+    .page-note { display: flex; align-items: center; gap: 7px; margin-top: 17px; color: #8795a6; font-size: 11px; }
+    .status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px rgba(37, 155, 114, .09); }
+
+    .mobile-directory-bar { display: none; }
+    .drawer-layer { display: none; }
+
+    @media (max-width: 1180px) and (min-width: 761px) {
+      .workspace { grid-template-columns: 216px minmax(0, 1fr); }
+      .main { padding-left: 22px; padding-right: 22px; }
+      .page-heading { align-items: flex-start; flex-direction: column; }
+      .page-actions { width: 100%; }
+      .file-toolbar { flex-wrap: wrap; }
+      .sort { margin-left: 0; }
+      .table-head, .file-row { grid-template-columns: minmax(170px, 1fr) 122px 54px 174px; }
+    }
+
+    @media (max-width: 760px) {
+      body { font-size: 13px; }
+      .topbar { height: 62px; padding: 0 16px; }
+      .brand { min-width: 0; gap: 8px; }
+      .brand-logo { width: 30px; height: 30px; }
+      .brand-name { font-size: 23px; }
+      .topnav { display: none; }
+      .account { gap: 0; }
+      .account-name, .account .chevron { display: none; }
+      .avatar { width: 30px; height: 30px; }
+      .workspace { display: block; min-height: calc(100vh - 62px); }
+      .sidebar { display: none; }
+      .main { padding: 15px 16px 24px; }
+      .breadcrumb { font-size: 10px; gap: 5px; height: 18px; }
+      .breadcrumb .home { gap: 4px; }
+      .breadcrumb .icon { width: 13px; height: 13px; }
+      .page-heading { margin-top: 13px; margin-bottom: 16px; display: block; }
+      .title-line { gap: 8px; padding-right: 82px; position: relative; }
+      h1 { font-size: 27px; letter-spacing: -.5px; }
+      .privacy { padding: 3px 6px; font-size: 9px; gap: 3px; }
+      .privacy .icon { width: 10px; height: 10px; }
+      .mobile-tree-button {
+        display: inline-flex; position: absolute; right: 0; top: -2px; height: 38px; min-width: 74px;
+        border: 1px solid #d7e0ed; background: #fff; color: #426082; border-radius: 8px;
+        align-items: center; justify-content: center; gap: 5px; padding: 0 10px; font-size: 12px;
+      }
+      .mobile-tree-button .icon { width: 17px; height: 17px; color: var(--primary); }
+      .subtitle { font-size: 11px; margin-top: 7px; }
+      .page-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 16px; }
+      .btn { min-height: 42px; padding: 0 8px; font-size: 12px; }
+      .file-card { border-radius: 12px; }
+      .file-toolbar { padding: 10px 12px 8px; display: grid; grid-template-columns: 1fr auto; gap: 8px 4px; }
+      .search { width: 100%; grid-column: 1 / -1; height: 38px; }
+      .filters { gap: 0; }
+      .filter { height: 28px; padding: 0 8px; font-size: 10px; }
+      .filter strong { font-size: 9px; margin-left: 2px; }
+      .sort { font-size: 10px; padding: 4px 0 4px 4px; }
+      .sort .icon { width: 12px; height: 12px; }
+      .table-head, .file-row { grid-template-columns: minmax(0, 1fr) 40px 132px; column-gap: 0; padding-left: 12px; padding-right: 8px; }
+      .table-head { height: 38px; font-size: 10px; }
+      .table-head .modified-head { display: none; }
+      .table-head .operations-head { justify-content: center; padding-right: 0; }
+      .file-row { min-height: 108px; align-items: start; position: relative; padding-top: 16px; padding-bottom: 12px; }
+      .file-name { gap: 8px; padding-top: 8px; }
+      .type-icon { width: 30px; height: 30px; border-radius: 7px; }
+      .type-icon .icon { width: 17px; height: 17px; }
+      .file-title { font-size: 11px; line-height: 1.45; }
+      .file-meta { font-size: 9px; margin-top: 3px; }
+      .modified { display: none; }
+      .file-size { padding-top: 17px; font-size: 10px; }
+      .row-actions { display: grid; grid-template-columns: repeat(3, 44px); grid-auto-rows: 44px; gap: 0; margin-top: -3px; }
+      .action { width: 44px; height: 44px; border-radius: 8px; }
+      .action .icon { width: 17px; height: 17px; }
+      .card-footer { min-height: 40px; padding: 0 12px; font-size: 9px; }
+      .page-note { font-size: 10px; margin-top: 14px; }
+
+      .drawer-layer { position: fixed; inset: 0; z-index: 100; pointer-events: none; }
+      .drawer-layer .backdrop { position: absolute; inset: 0; border: 0; background: rgba(25, 37, 55, .42); opacity: 0; transition: opacity .2s ease; }
+      .drawer {
+        position: absolute; inset: 0 auto 0 0; width: 312px; max-width: 84vw;
+        background: #fff; box-shadow: 16px 0 45px rgba(21, 37, 63, .17);
+        transform: translateX(-102%); transition: transform .22s ease;
+        display: flex; flex-direction: column;
+      }
+      .drawer-head { height: 72px; padding: 0 16px 0 20px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); flex: 0 0 auto; }
+      .drawer-title { display: flex; align-items: center; gap: 9px; font-size: 16px; font-weight: 650; }
+      .drawer-title .icon { color: var(--primary); }
+      .drawer-close { width: 44px; height: 44px; border: 0; border-radius: 9px; background: #f5f7fa; display: grid; place-items: center; color: #617188; }
+      .drawer-path { padding: 15px 20px 12px; color: #8a96a6; font-size: 11px; }
+      .drawer-path strong { display: block; margin-top: 4px; color: #445269; font-size: 12px; font-weight: 550; }
+      .drawer .tree-scroll { padding: 4px 12px 20px; }
+      .drawer .tree-row { height: 44px; font-size: 13px; }
+      .drawer .tree-row.active::before { top: 11px; bottom: 11px; }
+      .drawer-foot { margin: 0 20px; padding: 17px 0 22px; border-top: 1px solid var(--line); color: #8996a7; font-size: 11px; display: flex; align-items: center; gap: 7px; }
+      body.drawer-open { overflow: hidden; }
+      body.drawer-open .drawer-layer { display: block; pointer-events: auto; }
+      body.drawer-open .drawer-layer .backdrop { opacity: 1; }
+      body.drawer-open .drawer { transform: translateX(0); }
+    }
+    @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+  </style>
+</head>
+<body>
+  <svg class="svg-defs" aria-hidden="true">
+    <defs>
+      <symbol id="i-home" viewBox="0 0 24 24"><path d="m3 11 9-8 9 8"/><path d="M5 10v10h14V10M9 20v-6h6v6"/></symbol>
+      <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7.5V6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M3 9h18"/></symbol>
+      <symbol id="i-tree" viewBox="0 0 24 24"><rect x="3" y="3" width="6" height="5" rx="1"/><rect x="15" y="10" width="6" height="5" rx="1"/><rect x="15" y="17" width="6" height="5" rx="1"/><path d="M6 8v10a2 2 0 0 0 2 2h7M6 12.5h9"/></symbol>
+      <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+      <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+      <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16m7-12-4 4 4 4"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m-4-4 4 4 4-4M5 20h14"/></symbol>
+      <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4m-4 4 4-4 4 4M5 20h14"/></symbol>
+      <symbol id="i-folder-plus" viewBox="0 0 24 24"><path d="M3 7V6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M12 10v6m-3-3h6"/></symbol>
+      <symbol id="i-file-plus" viewBox="0 0 24 24"><path d="M6 2h8l4 4v16H6z"/><path d="M14 2v5h5M12 10v7m-3.5-3.5h7"/></symbol>
+      <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 2h8l4 4v16H6z"/><path d="M14 2v5h5M9 12h6M9 16h5"/></symbol>
+      <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m4 17 5-5 4 4 3-3 5 5"/></symbol>
+      <symbol id="i-design" viewBox="0 0 24 24"><path d="M12 2H5v20h14V9h-7Z"/><path d="M5 9h7V2M5 15h14M12 9v13"/></symbol>
+      <symbol id="i-link" viewBox="0 0 24 24"><path d="m9.5 14.5 5-5"/><path d="M7.2 17.8 5.8 19.2a3.5 3.5 0 0 1-5-5l3-3a3.5 3.5 0 0 1 5 0" transform="translate(3 0)"/><path d="m16.8 6.2 1.4-1.4a3.5 3.5 0 0 1 5 5l-3 3a3.5 3.5 0 0 1-5 0" transform="translate(-3 0)"/></symbol>
+      <symbol id="i-move" viewBox="0 0 24 24"><path d="M4 17v-4a4 4 0 0 1 4-4h11m-4-4 4 4-4 4"/><path d="M4 20h5"/></symbol>
+      <symbol id="i-rename" viewBox="0 0 24 24"><path d="M3 11V5a2 2 0 0 1 2-2h6l10 10-8 8Z"/><circle cx="8" cy="8" r="1.2"/></symbol>
+      <symbol id="i-delete" viewBox="0 0 24 24"><path d="M6 2h8l4 4v16H6z"/><path d="M14 2v5h5m-6 5 5 5m0-5-5 5"/></symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+      <symbol id="i-sort" viewBox="0 0 24 24"><path d="M8 5v14m-3-3 3 3 3-3M16 19V5m-3 3 3-3 3 3"/></symbol>
+      <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/></symbol>
+    </defs>
+  </svg>
+
+  <header class="topbar">
+    <div class="brand">
+      <svg class="brand-logo" viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="9" fill="#2e63d8"/><path d="M9 12.5a2 2 0 0 1 2-2h5l2 2h5a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H11a2 2 0 0 1-2-2Z" fill="white"/></svg>
+      <span class="brand-name">dufs.</span>
+    </div>
+    <nav class="topnav" aria-label="主导航">
+      <button class="nav-item active">文件管理</button>
+      <button class="nav-item">用户管理</button>
+    </nav>
+    <div class="account"><span class="avatar">A</span><span class="account-name">admin</span><svg class="icon chevron"><use href="#i-chevron-down"/></svg></div>
+  </header>
+
+  <div class="workspace">
+    <aside class="sidebar" aria-label="文件目录">
+      <div class="sidebar-head">
+        <div class="sidebar-title"><svg class="icon"><use href="#i-tree"/></svg><span>文件目录</span></div>
+        <button class="collapse-btn" title="收起目录"><svg class="icon"><use href="#i-panel"/></svg></button>
+      </div>
+      <div class="tree-scroll">
+        <div class="tree-root">
+          <button class="tree-row root"><svg class="icon folder-icon"><use href="#i-home"/></svg><span class="label">全部文件</span><span class="count">24</span></button>
+          <button class="tree-row level-1"><svg class="icon chevron"><use href="#i-chevron-down"/></svg><svg class="icon folder-icon"><use href="#i-folder"/></svg><span class="label">设计资源</span></button>
+          <div class="tree-children nested">
+            <button class="tree-row level-2 active"><span class="tree-spacer"></span><svg class="icon folder-icon"><use href="#i-folder"/></svg><span class="label">UI 设计</span></button>
+            <button class="tree-row level-2"><span class="tree-spacer"></span><svg class="icon folder-icon"><use href="#i-folder"/></svg><span class="label">原型稿</span></button>
+            <button class="tree-row level-2"><span class="tree-spacer"></span><svg class="icon folder-icon"><use href="#i-folder"/></svg><span class="label">设计规范</span></button>
+          </div>
+          <button class="tree-row level-1"><svg class="icon chevron"><use href="#i-chevron-right"/></svg><svg class="icon folder-icon"><use href="#i-folder"/></svg><span class="label">项目文档</span></button>
+          <button class="tree-row level-1"><svg class="icon chevron"><use href="#i-chevron-right"/></svg><svg class="icon folder-icon"><use href="#i-folder"/></svg><span class="label">媒体素材</span></button>
+          <button class="tree-row level-1"><svg class="icon chevron"><use href="#i-chevron-right"/></svg><svg class="icon folder-icon"><use href="#i-folder"/></svg><span class="label">归档文件</span></button>
+        </div>
+      </div>
+      <div class="sidebar-foot"><svg class="icon small"><use href="#i-info"/></svg><span>仅显示文件夹，点击即可跳转</span></div>
+    </aside>
+
+    <main class="main">
+      <div class="breadcrumb">
+        <span class="home"><svg class="icon small"><use href="#i-home"/></svg>全部文件</span>
+        <svg class="icon sep"><use href="#i-chevron-right"/></svg><span>设计资源</span>
+        <svg class="icon sep"><use href="#i-chevron-right"/></svg><span class="current">UI 设计</span>
+      </div>
+      <section class="page-heading">
+        <div class="heading-copy">
+          <div class="title-line">
+            <h1>UI 设计</h1>
+            <span class="privacy"><svg class="icon"><use href="#i-lock"/></svg>私有目录</span>
+            <button class="mobile-tree-button" id="openDrawer" aria-label="打开文件目录"><svg class="icon"><use href="#i-tree"/></svg>目录</button>
+          </div>
+        </div>
+        <div class="page-actions">
+          <button class="btn"><svg class="icon"><use href="#i-download"/></svg>打包下载</button>
+          <button class="btn"><svg class="icon"><use href="#i-folder-plus"/></svg>新建文件夹</button>
+          <button class="btn"><svg class="icon"><use href="#i-file-plus"/></svg>新建文件</button>
+          <button class="btn primary"><svg class="icon"><use href="#i-upload"/></svg>上传文件</button>
+        </div>
+      </section>
+
+      <section class="file-card" aria-label="文件列表">
+        <div class="file-toolbar">
+          <label class="search"><svg class="icon"><use href="#i-search"/></svg><input aria-label="搜索当前目录" placeholder="搜索当前目录及子目录"><span class="key">/</span></label>
+          <div class="filters">
+            <button class="filter active">全部<strong>6</strong></button>
+            <button class="filter">文件夹<strong>1</strong></button>
+            <button class="filter">文档<strong>3</strong></button>
+            <button class="filter">其他<strong>2</strong></button>
+          </div>
+        </div>
+        <div class="file-table">
+          <div class="table-head">
+            <div>名称 <span class="sort-mark">↑</span></div><div class="modified-head">修改时间 <span class="sort-mark">↕</span></div><div>大小 <span class="sort-mark">↕</span></div><div class="operations-head">操作</div>
+          </div>
+
+          <div class="file-row">
+            <div class="file-name"><span class="type-icon type-folder"><svg class="icon"><use href="#i-folder"/></svg></span><div class="file-copy"><div class="file-title">移动端页面</div><div class="file-meta">8 项 · 文件夹</div></div></div>
+            <div class="modified">2026-10-30 10:32</div><div class="file-size">—</div>
+            <div class="row-actions">
+              <button class="action" title="打包下载"><svg class="icon"><use href="#i-download"/></svg></button><button class="action" title="移动"><svg class="icon"><use href="#i-move"/></svg></button><button class="action" title="重命名"><svg class="icon"><use href="#i-rename"/></svg></button><button class="action delete" title="删除"><svg class="icon"><use href="#i-delete"/></svg></button>
+            </div>
+          </div>
+          <div class="file-row">
+            <div class="file-name"><span class="type-icon type-design"><svg class="icon"><use href="#i-design"/></svg></span><div class="file-copy"><div class="file-title">首页视觉稿.fig</div><div class="file-meta">设计文件</div></div></div>
+            <div class="modified">2026-10-30 10:28</div><div class="file-size">12.4 MB</div>
+            <div class="row-actions">
+              <button class="action" title="复制下载链接"><svg class="icon"><use href="#i-link"/></svg></button><button class="action" title="下载"><svg class="icon"><use href="#i-download"/></svg></button><button class="action" title="移动"><svg class="icon"><use href="#i-move"/></svg></button><button class="action" title="重命名"><svg class="icon"><use href="#i-rename"/></svg></button><button class="action delete" title="删除"><svg class="icon"><use href="#i-delete"/></svg></button>
+            </div>
+          </div>
+          <div class="file-row">
+            <div class="file-name"><span class="type-icon type-pdf"><svg class="icon"><use href="#i-file"/></svg></span><div class="file-copy"><div class="file-title">组件设计规范.pdf</div><div class="file-meta">PDF 文档</div></div></div>
+            <div class="modified">2026-10-30 09:46</div><div class="file-size">3.8 MB</div>
+            <div class="row-actions">
+              <button class="action" title="复制下载链接"><svg class="icon"><use href="#i-link"/></svg></button><button class="action" title="下载"><svg class="icon"><use href="#i-download"/></svg></button><button class="action" title="移动"><svg class="icon"><use href="#i-move"/></svg></button><button class="action" title="重命名"><svg class="icon"><use href="#i-rename"/></svg></button><button class="action delete" title="删除"><svg class="icon"><use href="#i-delete"/></svg></button>
+            </div>
+          </div>
+          <div class="file-row">
+            <div class="file-name"><span class="type-icon type-image"><svg class="icon"><use href="#i-image"/></svg></span><div class="file-copy"><div class="file-title">移动端效果图.png</div><div class="file-meta">图片</div></div></div>
+            <div class="modified">2026-10-29 18:20</div><div class="file-size">2.3 MB</div>
+            <div class="row-actions">
+              <button class="action" title="复制下载链接"><svg class="icon"><use href="#i-link"/></svg></button><button class="action" title="下载"><svg class="icon"><use href="#i-download"/></svg></button><button class="action" title="移动"><svg class="icon"><use href="#i-move"/></svg></button><button class="action" title="重命名"><svg class="icon"><use href="#i-rename"/></svg></button><button class="action delete" title="删除"><svg class="icon"><use href="#i-delete"/></svg></button>
+            </div>
+          </div>
+          <div class="file-row">
+            <div class="file-name"><span class="type-icon type-doc"><svg class="icon"><use href="#i-file"/></svg></span><div class="file-copy"><div class="file-title">交互说明.md</div><div class="file-meta">文本文件</div></div></div>
+            <div class="modified">2026-10-29 17:08</div><div class="file-size">28 KB</div>
+            <div class="row-actions">
+              <button class="action" title="复制下载链接"><svg class="icon"><use href="#i-link"/></svg></button><button class="action" title="下载"><svg class="icon"><use href="#i-download"/></svg></button><button class="action" title="移动"><svg class="icon"><use href="#i-move"/></svg></button><button class="action" title="重命名"><svg class="icon"><use href="#i-rename"/></svg></button><button class="action delete" title="删除"><svg class="icon"><use href="#i-delete"/></svg></button>
+            </div>
+          </div>
+          <div class="file-row">
+            <div class="file-name"><span class="type-icon type-doc"><svg class="icon"><use href="#i-file"/></svg></span><div class="file-copy"><div class="file-title">版本更新记录.txt</div><div class="file-meta">文本文件</div></div></div>
+            <div class="modified">2026-10-29 16:42</div><div class="file-size">16 KB</div>
+            <div class="row-actions">
+              <button class="action" title="复制下载链接"><svg class="icon"><use href="#i-link"/></svg></button><button class="action" title="下载"><svg class="icon"><use href="#i-download"/></svg></button><button class="action" title="移动"><svg class="icon"><use href="#i-move"/></svg></button><button class="action" title="重命名"><svg class="icon"><use href="#i-rename"/></svg></button><button class="action delete" title="删除"><svg class="icon"><use href="#i-delete"/></svg></button>
+            </div>
+          </div>
+        </div>
+        <div class="card-footer"><span>显示全部 6 项</span><span>1 个文件夹 · 5 个文件</span></div>
+      </section>
+    </main>
+  </div>
+
+  <div class="drawer-layer" aria-hidden="true">
+    <button class="backdrop" id="closeBackdrop" aria-label="关闭文件目录"></button>
+    <aside class="drawer" aria-label="移动端文件目录">
+      <div class="drawer-head"><div class="drawer-title"><svg class="icon"><use href="#i-tree"/></svg>文件目录</div><button class="drawer-close" id="closeDrawer" aria-label="关闭目录"><svg class="icon large"><use href="#i-close"/></svg></button></div>
+      <div class="drawer-path">当前位置<strong>全部文件 / 设计资源 / UI 设计</strong></div>
+      <div class="tree-scroll">
+        <button class="tree-row root"><svg class="icon folder-icon"><use href="#i-home"/></svg><span class="label">全部文件</span><span class="count">24</span></button>
+        <button class="tree-row level-1"><svg class="icon chevron"><use href="#i-chevron-down"/></svg><svg class="icon folder-icon"><use href="#i-folder"/></svg><span class="label">设计资源</span></button>
+        <div class="tree-children nested">
+          <button class="tree-row level-2 active"><span class="tree-spacer"></span><svg class="icon folder-icon"><use href="#i-folder"/></svg><span class="label">UI 设计</span></button>
+          <button class="tree-row level-2"><span class="tree-spacer"></span><svg class="icon folder-icon"><use href="#i-folder"/></svg><span class="label">原型稿</span></button>
+          <button class="tree-row level-2"><span class="tree-spacer"></span><svg class="icon folder-icon"><use href="#i-folder"/></svg><span class="label">设计规范</span></button>
+        </div>
+        <button class="tree-row level-1"><svg class="icon chevron"><use href="#i-chevron-right"/></svg><svg class="icon folder-icon"><use href="#i-folder"/></svg><span class="label">项目文档</span></button>
+        <button class="tree-row level-1"><svg class="icon chevron"><use href="#i-chevron-right"/></svg><svg class="icon folder-icon"><use href="#i-folder"/></svg><span class="label">媒体素材</span></button>
+        <button class="tree-row level-1"><svg class="icon chevron"><use href="#i-chevron-right"/></svg><svg class="icon folder-icon"><use href="#i-folder"/></svg><span class="label">归档文件</span></button>
+      </div>
+      <div class="drawer-foot"><svg class="icon small"><use href="#i-info"/></svg><span>选择文件夹后自动关闭目录</span></div>
+    </aside>
+  </div>
+
+  <script>
+    const body = document.body;
+    const openDrawer = () => { body.classList.add('drawer-open'); document.querySelector('.drawer-layer').setAttribute('aria-hidden', 'false'); };
+    const closeDrawer = () => { body.classList.remove('drawer-open'); document.querySelector('.drawer-layer').setAttribute('aria-hidden', 'true'); };
+    document.getElementById('openDrawer').addEventListener('click', openDrawer);
+    document.getElementById('closeDrawer').addEventListener('click', closeDrawer);
+    document.getElementById('closeBackdrop').addEventListener('click', closeDrawer);
+    document.addEventListener('keydown', event => { if (event.key === 'Escape') closeDrawer(); });
+    if (new URLSearchParams(location.search).get('drawer') === 'open') openDrawer();
+  </script>
+</body>
+</html>

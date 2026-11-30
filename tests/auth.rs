@@ -187,6 +187,18 @@ fn auth_check(
     let url = format!("{}", server.url());
     let resp = fetch!(b"CHECKAUTH", &url).send()?;
     assert_eq!(resp.status(), 401);
+    assert!(resp.headers().contains_key("www-authenticate"));
+    let resp = fetch!(b"CHECKAUTH", &url)
+        .header("x-requested-with", "XMLHttpRequest")
+        .header("cookie", "dufs_session=expired")
+        .send()?;
+    assert_eq!(resp.status(), 401);
+    assert!(!resp.headers().contains_key("www-authenticate"));
+    let resp = fetch!(b"PUT", &url)
+        .header("cookie", "dufs_session=expired")
+        .send()?;
+    assert_eq!(resp.status(), 401);
+    assert!(!resp.headers().contains_key("www-authenticate"));
     let resp = send_with_digest_auth(fetch!(b"CHECKAUTH", &url), "user", "pass")?;
     assert_eq!(resp.status(), 200);
     let resp = send_with_digest_auth(fetch!(b"CHECKAUTH", &url), "user2", "pass2")?;
@@ -934,5 +946,106 @@ fn recursive_ops_allowed_without_restricted_descendant(
     assert!(!server.path().join("dir3").exists());
     assert!(server.path().join("dir3-moved").exists());
     assert!(server.path().join("dir1/test.txt").exists());
+    Ok(())
+}
+
+#[rstest]
+fn html_login_session(
+    #[with(&["--auth", "user:pass@/:rw", "--auth", "@/:ro", "-A"])] server: TestServer,
+) -> Result<(), Error> {
+    let login_url = format!("{}__dufs_login__", server.url());
+    let client = reqwest::blocking::Client::new();
+
+    let resp = client.get(&login_url).send()?;
+    assert_eq!(resp.status(), 200);
+    assert!(resp.text()?.contains("欢迎回来"));
+
+    let resp = client
+        .post(&login_url)
+        .header("content-type", "application/x-www-form-urlencoded")
+        .body("username=user&password=wrong")
+        .send()?;
+    assert_eq!(resp.status(), 401);
+    assert!(!resp.headers().contains_key("www-authenticate"));
+
+    let resp = client
+        .post(&login_url)
+        .header("content-type", "application/x-www-form-urlencoded")
+        .body("username=user&password=pass")
+        .send()?;
+    assert_eq!(resp.status(), 200);
+    let set_cookie = resp
+        .headers()
+        .get("set-cookie")
+        .expect("session cookie")
+        .to_str()?;
+    assert!(set_cookie.contains("HttpOnly"));
+    assert!(set_cookie.contains("SameSite=Strict"));
+    let cookie = set_cookie.split(';').next().unwrap().to_string();
+
+    let url = format!("{}session-write.txt", server.url());
+    let resp = client
+        .put(url)
+        .header("cookie", &cookie)
+        .body("session auth")
+        .send()?;
+    assert_eq!(resp.status(), 201);
+
+    let resp = client
+        .request(
+            reqwest::Method::from_bytes(b"MOVE")?,
+            format!("{}session-write.txt", server.url()),
+        )
+        .header("destination", format!("{}session-moved.txt", server.url()))
+        .header("cookie", &cookie)
+        .send()?;
+    assert_eq!(resp.status(), 204);
+
+    let resp = client.post(format!("{login_url}?logout")).send()?;
+    assert_eq!(resp.status(), 200);
+    assert!(resp
+        .headers()
+        .get("set-cookie")
+        .expect("expired cookie")
+        .to_str()?
+        .contains("Max-Age=0"));
+    Ok(())
+}
+
+#[rstest]
+fn html_login_rate_limit(
+    #[with(&["--auth", "limited:pass@/:rw", "-A"])] server: TestServer,
+) -> Result<(), Error> {
+    let login_url = format!("{}__dufs_login__", server.url());
+    let client = reqwest::blocking::Client::new();
+    for _ in 0..5 {
+        let resp = client
+            .post(&login_url)
+            .header("content-type", "application/x-www-form-urlencoded")
+            .body("username=limited&password=wrong")
+            .send()?;
+        assert_eq!(resp.status(), 401);
+    }
+    let resp = client
+        .post(&login_url)
+        .header("content-type", "application/x-www-form-urlencoded")
+        .body("username=limited&password=pass")
+        .send()?;
+    assert_eq!(resp.status(), 429);
+    Ok(())
+}
+
+#[rstest]
+fn html_login_hashed_password(
+    #[with(&["--auth", "user:$6$gQxZwKyWn/ZmWEA2$4uV7KKMnSUnET2BtWTj/9T5.Jq3h/MdkOlnIl5hdlTxDZ4MZKmJ.kl6C.NL9xnNPqC4lVHC1vuI0E5cLpTJX81@/:rw"])]
+    server: TestServer,
+) -> Result<(), Error> {
+    let resp = reqwest::blocking::Client::new()
+        .post(format!("{}__dufs_login__", server.url()))
+        .header("content-type", "application/x-www-form-urlencoded")
+        .body("username=user&password=pass")
+        .send()?;
+    assert_eq!(resp.status(), 200);
+    assert!(resp.headers().contains_key("set-cookie"));
     Ok(())
 }

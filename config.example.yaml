@@ -1,0 +1,8 @@
+port: 5000
+allow-upload: true
+allow-delete: true
+allow-search: true
+allow-archive: true
+auth:
+  - 'admin:$6$REPLACE_WITH_SHA512_CRYPT_HASH@/:rw'
+  - '@/:ro'

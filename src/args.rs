@@ -279,6 +279,8 @@ pub struct Args {
     pub path_prefix: String,
     #[serde(skip)]
     pub uri_prefix: String,
+    #[serde(skip)]
+    pub config_path: Option<PathBuf>,
     #[serde(deserialize_with = "deserialize_string_or_vec")]
     pub hidden: Vec<String>,
     #[serde(deserialize_with = "deserialize_access_control")]
@@ -318,6 +320,7 @@ impl Args {
                 .with_context(|| format!("Failed to read config at {}", config_path.display()))?;
             args = serde_saphyr::from_str(&contents)
                 .with_context(|| format!("Failed to load config at {}", config_path.display()))?;
+            args.config_path = Some(config_path.clone());
         }
 
         if let Some(path) = matches.get_one::<PathBuf>("serve-path") {

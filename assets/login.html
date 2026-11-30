@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>登录 - Dufs</title>
+  <link rel="icon" type="image/x-icon" href="__ASSETS_PREFIX__favicon.ico">
+  <style>
+    :root{--accent:#6c5ce7;--accent-dark:#5847d2;--ink:#242238;--muted:#85859a;--line:#e5e3ee;--error:#c44556}
+    *{box-sizing:border-box}body{margin:0;min-width:320px;font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;color:var(--ink);background:#f7f7fb;-webkit-font-smoothing:antialiased}
+    button,input{font:inherit}.login-shell{display:grid;grid-template-columns:minmax(360px,44%) 1fr;min-height:100vh}.showcase{position:relative;display:flex;flex-direction:column;overflow:hidden;padding:46px 54px;color:#fff;background:linear-gradient(145deg,#10234a 0%,#123a75 58%,#165dcc 100%)}
+    .showcase:before,.showcase:after{content:"";position:absolute;border:1px solid rgba(174,158,255,.12);border-radius:50%;pointer-events:none}.showcase:before{width:520px;height:520px;right:-260px;top:-180px;box-shadow:0 0 0 55px rgba(151,128,255,.025),0 0 0 115px rgba(151,128,255,.018)}.showcase:after{width:330px;height:330px;left:-190px;bottom:-180px;box-shadow:0 0 0 48px rgba(151,128,255,.025)}
+    .brand{position:relative;z-index:1;display:flex;align-items:center;gap:12px;color:#fff;text-decoration:none;width:max-content}.brand-mark{display:grid;place-items:center;width:39px;height:39px;border-radius:12px;background:linear-gradient(145deg,#5d8fff,#1664ff);box-shadow:0 10px 25px -8px rgba(145,124,246,.7);transform:rotate(-3deg)}.brand-mark svg{width:20px;height:20px;fill:#fff}.brand-name{font-size:26px;font-weight:760;letter-spacing:-.055em}.brand-dot{color:#ac9cfb}
+    .showcase-content{position:relative;z-index:1;margin:auto 0;padding:70px 0}.eyebrow{display:flex;align-items:center;gap:9px;margin-bottom:18px;color:#a9c5ff;font-size:11px;font-weight:650;letter-spacing:.15em}.eyebrow span{width:7px;height:7px;border-radius:50%;background:#78a6ff;box-shadow:0 0 0 5px rgba(168,149,255,.12)}h1{max-width:480px;margin:0;font-size:clamp(34px,3.5vw,52px);line-height:1.2;letter-spacing:-.045em;font-weight:690}h1 em{color:#b4a6ff;font-style:normal}.showcase-description{max-width:400px;margin:22px 0 0;color:#aaa8c1;font-size:14px;line-height:1.9}.feature-list{display:flex;gap:24px;margin-top:40px;color:#c7c3da;font-size:12px}.feature{display:flex;align-items:center;gap:7px}.feature svg{width:15px;height:15px;fill:#9e8cf3}.showcase-foot{position:relative;z-index:1;color:#6f6c8b;font-size:11px;letter-spacing:.04em}
+    .login-main{position:relative;display:flex;align-items:center;justify-content:center;padding:48px 28px;background:radial-gradient(circle at 90% 5%,rgba(190,216,255,.38),transparent 30%),#f8f8fc}.login-card{width:100%;max-width:410px;padding:42px 42px 34px;border:1px solid rgba(228,226,238,.9);border-radius:24px;background:rgba(255,255,255,.94);box-shadow:0 24px 65px -35px rgba(45,35,95,.26)}.mobile-brand{display:none}.login-heading{margin-bottom:30px}.login-kicker{margin-bottom:8px;color:#8a7bd7;font-size:10px;font-weight:700;letter-spacing:.12em}.login-heading h2{margin:0;color:#29253e;font-size:28px;line-height:1.3;letter-spacing:-.035em}.login-heading p{margin:10px 0 0;color:var(--muted);font-size:13px;line-height:1.7}.field{margin-top:20px}.field label{display:block;margin-bottom:8px;color:#56536a;font-size:12px;font-weight:570}.input-wrap{position:relative}.input-icon{position:absolute;left:14px;top:50%;transform:translateY(-50%);display:flex;color:#aaa6ba;pointer-events:none}.input-icon svg{width:17px;height:17px;fill:currentColor}.input{width:100%;height:48px;padding:0 44px 0 42px;border:1px solid var(--line);border-radius:12px;outline:none;color:#302c43;background:#fbfbfd;font-size:13px;transition:border-color .18s,box-shadow .18s,background .18s}.input::placeholder{color:#b2afbf}.input:hover{border-color:#d7d3e5}.input:focus{border-color:#aa9bea;background:#fff;box-shadow:0 0 0 4px rgba(108,92,231,.1)}.password-toggle{position:absolute;right:8px;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:34px;height:34px;padding:0;border:0;border-radius:8px;color:#9b97ab;background:transparent;cursor:pointer}.password-toggle:hover{color:var(--accent);background:#f0edff}.password-toggle svg{width:17px;height:17px;fill:currentColor}.password-toggle:focus-visible{outline:2px solid rgba(108,92,231,.3);outline-offset:1px}
+    .form-error{display:none;margin:18px 0 0;padding:11px 13px;border:1px solid #f4d8dd;border-radius:10px;color:var(--error);background:#fff5f6;font-size:12px;line-height:1.55}.form-error.visible{display:block}.submit{width:100%;height:48px;margin-top:26px;border:0;border-radius:12px;color:#fff;background:linear-gradient(135deg,#7c69ed,#6552db);box-shadow:0 12px 24px -11px rgba(108,92,231,.8);font-size:13px;font-weight:620;cursor:pointer;transition:transform .18s,box-shadow .18s,opacity .18s}.submit:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 15px 28px -11px rgba(108,92,231,.85)}.submit:active:not(:disabled){transform:translateY(0)}.submit:disabled{opacity:.68;cursor:wait}.submit:focus-visible{outline:3px solid rgba(108,92,231,.2);outline-offset:3px}.form-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:23px;color:#aaa6b7;font-size:11px}.back-link{display:inline-flex;align-items:center;gap:5px;color:#777188;text-decoration:none}.back-link:hover{color:var(--accent)}.back-link svg{width:13px;height:13px;fill:currentColor}.session-note{margin-top:28px;padding-top:20px;border-top:1px solid #efedf4;color:#aaa6b7;font-size:10px;line-height:1.7;text-align:center}.page-foot{position:absolute;bottom:20px;color:#b0adbd;font-size:10px}
+    @media(max-width:900px){.login-shell{grid-template-columns:minmax(280px,38%) 1fr}.showcase{padding:36px 30px}.feature-list{flex-direction:column;gap:12px}.login-card{padding:36px 32px 30px}}
+    @media(max-width:680px){.login-shell{display:block}.showcase{display:none}.login-main{min-height:100vh;padding:82px 20px 60px;align-items:flex-start}.login-card{max-width:430px;margin:auto;padding:32px 26px 27px;border-radius:20px}.mobile-brand{display:flex;margin-bottom:34px}.brand-name{color:#29253e}.mobile-brand .brand-mark{width:35px;height:35px}.login-heading h2{font-size:25px}.page-foot{bottom:16px}}
+    @media(max-width:380px){.login-main{padding-left:12px;padding-right:12px}.login-card{padding-left:21px;padding-right:21px}.form-foot{align-items:flex-start;flex-direction:column}}
+    @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+    /* Clarity theme: aligned with the file workspace */
+    :root{--accent:#1664ff;--accent-dark:#0e4fd1;--ink:#202b3c;--muted:#5f6f84;--line:#e1e7f0;--error:#bd4b58}
+    body{background:#f5f7fb}
+    .showcase{color:var(--ink);background:radial-gradient(circle at 88% 8%,rgba(119,162,239,.2),transparent 32%),linear-gradient(145deg,#eef4ff 0%,#e7effd 58%,#dfeafb 100%)}
+    .showcase:before,.showcase:after{border-color:rgba(46,99,216,.1)}
+    .showcase:before{box-shadow:0 0 0 55px rgba(46,99,216,.025),0 0 0 115px rgba(46,99,216,.018)}
+    .showcase:after{box-shadow:0 0 0 48px rgba(46,99,216,.025)}
+    .brand{color:var(--ink)}
+    .brand-mark{border-radius:11px;background:var(--accent);box-shadow:0 8px 20px -8px rgba(46,99,216,.5);transform:none}
+    .brand-name{color:#17253a;font-weight:750}
+    .brand-dot,.eyebrow,.login-kicker,h1 em{color:var(--accent)}
+    .eyebrow span{background:var(--accent);box-shadow:0 0 0 5px rgba(46,99,216,.1)}
+    h1{color:#17253a;font-weight:720;letter-spacing:-.04em}
+    .showcase-description{color:#52647e}
+    .feature-list{color:#435a78}
+    .feature svg{fill:var(--accent)}
+    .showcase-foot{color:#536a88}
+    .login-main{background:radial-gradient(circle at 90% 5%,rgba(209,224,249,.36),transparent 30%),#f7f9fc}
+    .login-card{border-color:#e1e7f0;border-radius:16px;background:#fff;box-shadow:0 20px 55px -32px rgba(30,50,85,.22)}
+    .login-heading h2{color:var(--ink);font-weight:700}
+    .field label{color:#43526a}
+    .input-icon{color:#7b8ba1}
+    .input{border-color:#dce4ef;border-radius:9px;color:var(--ink);background:#fbfcfe}
+    .input::placeholder{color:#8a98aa}
+    .input:hover{border-color:#c3d0e1}
+    .input:focus{border-color:#8eaff0;background:#fff;box-shadow:0 0 0 3px rgba(46,99,216,.12)}
+    .password-toggle{color:#73839a;border-radius:7px}
+    .password-toggle:hover{color:var(--accent);background:#e8f1ff}
+    .password-toggle:focus-visible{outline-color:rgba(46,99,216,.28)}
+    .form-error{border-radius:8px}
+    .submit{border-radius:9px;background:var(--accent);box-shadow:0 7px 16px -9px rgba(46,99,216,.75);font-weight:600}
+    .submit:hover:not(:disabled){background:var(--accent-dark);box-shadow:0 10px 20px -10px rgba(46,99,216,.8);transform:none}
+    .submit:focus-visible{outline-color:rgba(46,99,216,.24)}
+    .form-foot,.session-note,.page-foot{color:#65748a}
+    .session-note{border-top-color:#edf1f6}
+    .back-link{color:#5f6f84}
+    .feature svg{color:var(--accent);fill:none}
+    .input-icon svg,.password-toggle svg,.back-link svg{fill:none}
+    .password-toggle:disabled,.password-toggle:disabled:hover{color:#73839a;background:transparent;cursor:wait;opacity:.5}
+    .input:disabled{color:#73839a;background:#f4f6fa;cursor:wait}
+    @media(max-width:680px){.login-card{border-radius:15px}.brand-name,.mobile-brand .brand-name{color:#17253a}.password-toggle{right:2px;width:44px;height:44px}.back-link{min-height:44px}}
+  </style>
+<style>
+:root{--font-sans:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif}html{font-family:var(--font-sans);font-size:14px;line-height:1.5;text-rendering:optimizeLegibility;-webkit-font-smoothing:antialiased}body,button,input{font-family:var(--font-sans);letter-spacing:0}.brand-name{font-size:25px;font-weight:700}.eyebrow{font-size:12px;font-weight:500}.login-heading h2{font-size:28px;font-weight:600;letter-spacing:-.5px}.login-heading p,.field label{font-size:13px}.field label{font-weight:500}.field input,.submit{font-size:14px}.submit{font-weight:600}.form-error,.form-note,.login-footer{font-size:12px;line-height:1.7}
+</style>
+<style>
+/* Match the workspace's calm, legible visual hierarchy */
+.showcase{border-right:1px solid #dce6f5;background:linear-gradient(145deg,#f5f8ff 0%,#edf3ff 58%,#e8f0ff 100%)}.showcase:before,.showcase:after{opacity:.55}.brand-mark{width:38px;height:38px;border-radius:10px;box-shadow:0 5px 14px rgba(22,100,255,.18)}.showcase-content{padding:56px 0}.eyebrow{margin-bottom:16px;font-weight:500;letter-spacing:.12em}h1{font-size:clamp(34px,3.2vw,46px);font-weight:600;line-height:1.28;letter-spacing:-.035em}.showcase-description{color:#52647e;line-height:1.85}.feature-list{color:#52647e}.showcase-foot{color:#667085}.login-main{background:#f7f9fc}.login-card{border-color:#e1e7f0;border-radius:16px;box-shadow:0 16px 44px rgba(30,50,85,.07)}.login-heading p,.form-foot,.session-note,.page-foot{color:#667085}.login-heading h2{font-weight:600}.field label{color:#344054}.input{height:46px;border-color:#d6dfea;background:#fff}.input-icon{color:#7a889b}.input::placeholder{color:#667085}.input:focus{border-color:#7da4f5;box-shadow:0 0 0 3px rgba(22,100,255,.1)}.submit{height:46px;border-radius:9px;background:#1664ff;box-shadow:0 4px 12px rgba(22,100,255,.18)}.submit:hover:not(:disabled){background:#0e4fd1;box-shadow:0 6px 16px rgba(22,100,255,.22);transform:none}.back-link{color:#526174}.form-foot{font-size:12px}.session-note{font-size:12px;color:#667085}
+</style>
+</head>
+<body>
+  <div class="login-shell">
+    <aside class="showcase">
+      <a class="brand" id="brand-link" href="__PATH_PREFIX__" aria-label="Dufs 首页">
+        <span class="brand-mark"><svg viewBox="0 0 16 16"><path d="M1 3.5A1.5 1.5 0 0 1 2.5 2h3.379a1.5 1.5 0 0 1 1.06.44l.708.707a1.5 1.5 0 0 0 1.06.44H13.5A1.5 1.5 0 0 1 15 5.085v6.415a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 1 11.5v-8z"/></svg></span>
+        <span class="brand-name">dufs<span class="brand-dot">.</span></span>
+      </a>
+      <div class="showcase-content">
+        <div class="eyebrow"><span></span>PRIVATE FILE SPACE</div>
+        <h1>你的文件，<br><em>始终触手可及。</em></h1>
+        <p class="showcase-description">一个简单、可靠的私有文件空间。登录后即可安全地上传、整理和分享你的内容。</p>
+        <div class="feature-list">
+          <span class="feature"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9Z"/></g></svg>轻量快速</span>
+          <span class="feature"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></g></svg>私有可控</span>
+          <span class="feature"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></g></svg>随时访问</span>
+        </div>
+      </div>
+      <div class="showcase-foot">简单 · 快速 · 可靠</div>
+    </aside>
+    <main class="login-main">
+      <section class="login-card" aria-labelledby="login-title">
+        <a class="brand mobile-brand" id="mobile-brand-link" href="__PATH_PREFIX__" aria-label="Dufs 首页">
+          <span class="brand-mark"><svg viewBox="0 0 16 16"><path d="M1 3.5A1.5 1.5 0 0 1 2.5 2h3.379a1.5 1.5 0 0 1 1.06.44l.708.707a1.5 1.5 0 0 0 1.06.44H13.5A1.5 1.5 0 0 1 15 5.085v6.415a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 1 11.5v-8z"/></svg></span>
+          <span class="brand-name">dufs<span class="brand-dot">.</span></span>
+        </a>
+        <div class="login-heading">
+          <div class="login-kicker">WELCOME BACK</div>
+          <h2 id="login-title">欢迎回来</h2>
+          <p>登录你的账号，开始管理文件</p>
+        </div>
+        <form id="login-form" method="post" action="__PATH_PREFIX____dufs_login__" novalidate>
+          <div class="field">
+            <label for="username">用户名</label>
+            <div class="input-wrap">
+              <span class="input-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></g></svg></span>
+              <input class="input" id="username" name="username" type="text" placeholder="请输入用户名" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="256" required autofocus>
+            </div>
+          </div>
+          <div class="field">
+            <label for="password">密码</label>
+            <div class="input-wrap">
+              <span class="input-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></g></svg></span>
+              <input class="input" id="password" name="password" type="password" placeholder="请输入密码" autocomplete="current-password" maxlength="1024" required>
+              <button class="password-toggle" id="password-toggle" type="button" aria-label="显示密码" aria-pressed="false" aria-controls="password"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></g></svg></button>
+            </div>
+          </div>
+          <div class="form-error" id="form-error" role="alert" aria-live="polite"></div>
+          <button class="submit" id="submit" type="submit" aria-busy="false">登 录</button>
+        </form>
+        <div class="form-foot">
+          <a class="back-link" id="back-link" href="__PATH_PREFIX__"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></g></svg>返回文件页面</a>
+          <span>私有文件空间</span>
+        </div>
+        <div class="session-note">登录状态将安全保存 3 天<br>请勿在公共设备上保存你的账号信息</div>
+      </section>
+      <div class="page-foot">DUFS · LIGHTWEIGHT FILE SERVER</div>
+    </main>
+  </div>
+  <script>
+    (() => {
+      const prefix = "__PATH_PREFIX__";
+      const params = new URLSearchParams(location.search);
+      const fallback = new URL(prefix, location.origin);
+      let destination = fallback;
+      try {
+        const candidate = new URL(params.get("next") || prefix, location.origin);
+        if (candidate.origin === location.origin) destination = candidate;
+      } catch {}
+      const form = document.getElementById("login-form");
+      const error = document.getElementById("form-error");
+      const submit = document.getElementById("submit");
+      const password = document.getElementById("password");
+      const toggle = document.getElementById("password-toggle");
+      const LOGIN_ICONS = {
+        eye: `<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></g></svg>`,
+        eyeOff: `<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m2 2 20 20"/><path d="M6.7 6.7C3.7 8.6 2 12 2 12s3.5 7 10 7c1.9 0 3.6-.5 5-1.3"/><path d="M10.7 5.1C11.1 5 11.5 5 12 5c6.5 0 10 7 10 7a16 16 0 0 1-2.2 3.1"/></g></svg>`,
+      };
+      const syncPasswordToggle = () => {
+        const visible = password.type === "text";
+        toggle.innerHTML = visible ? LOGIN_ICONS.eyeOff : LOGIN_ICONS.eye;
+        toggle.setAttribute("aria-pressed", String(visible));
+        toggle.setAttribute("aria-label", visible ? "隐藏密码" : "显示密码");
+      };
+      const setPending = pending => {
+        submit.setAttribute("aria-busy", String(pending));
+        form.querySelectorAll("input, button").forEach(control => { control.disabled = pending; });
+      };
+      document.getElementById("back-link").href = destination.href;
+      document.getElementById("brand-link").href = fallback.href;
+      document.getElementById("mobile-brand-link").href = fallback.href;
+      syncPasswordToggle();
+      toggle.addEventListener("click", () => {
+        password.type = password.type === "password" ? "text" : "password";
+        syncPasswordToggle();
+        password.focus();
+      });
+      form.addEventListener("submit", async event => {
+        event.preventDefault();
+        if (submit.disabled) return;
+        error.classList.remove("visible");
+        if (!form.reportValidity()) return;
+        const credentials = new URLSearchParams(new FormData(form));
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 15000);
+        setPending(true);
+        submit.textContent = "正在登录…";
+        try {
+          const response = await fetch(prefix + "__dufs_login__", {
+            method: "POST",
+            body: credentials,
+            headers: {"Accept": "application/json"},
+            credentials: "same-origin",
+            signal: controller.signal
+          });
+          if (!response.ok) {
+            const messages = {401: "用户名或密码不正确，请重试", 429: "尝试次数过多，请稍后再试", 400: "请输入有效的用户名和密码"};
+            throw new Error(messages[response.status] || "登录暂时不可用，请稍后重试");
+          }
+          submit.textContent = "登录成功，正在进入…";
+          window.location.assign(destination.href);
+        } catch (err) {
+          const networkFailure = err instanceof TypeError || /failed to fetch|networkerror|load failed/i.test(String(err?.message || ""));
+          error.textContent = err.name === "AbortError" ? "登录请求超时，请检查网络后重试" : networkFailure ? "网络连接失败，请检查网络后重试" : (err.message || "登录失败，请稍后重试");
+          error.classList.add("visible");
+          setPending(false);
+          submit.textContent = "登 录";
+          password.focus();
+          password.select();
+        } finally {
+          clearTimeout(timeout);
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

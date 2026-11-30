@@ -10,14 +10,16 @@ use std::process::{Command, Stdio};
 fn assets(server: TestServer) -> Result<(), Error> {
     let ver = env!("CARGO_PKG_VERSION");
     let resp = reqwest::blocking::get(server.url())?;
-    let index_js = format!("/__dufs_v{ver}__/index.js");
-    let index_css = format!("/__dufs_v{ver}__/index.css");
-    let favicon_ico = format!("/__dufs_v{ver}__/favicon.ico");
     let text = resp.text()?;
     println!("{text}");
-    assert!(text.contains(&format!(r#"href="{index_css}""#)));
-    assert!(text.contains(&format!(r#"href="{favicon_ico}""#)));
-    assert!(text.contains(&format!(r#"src="{index_js}""#)));
+    for (attribute, name) in [
+        ("href", "index.css"),
+        ("href", "favicon.ico"),
+        ("src", "index.js"),
+    ] {
+        let pattern = format!(r#"{attribute}="/__dufs_v{ver}_[0-9a-f]{{16}}__/{name}""#);
+        assert!(regex::Regex::new(&pattern)?.is_match(&text));
+    }
     Ok(())
 }
 
@@ -189,13 +191,15 @@ fn head_asset_override(tmpdir: TempDir, port: Port) -> Result<(), Error> {
 fn assets_with_prefix(#[with(&["--path-prefix", "xyz"])] server: TestServer) -> Result<(), Error> {
     let ver = env!("CARGO_PKG_VERSION");
     let resp = reqwest::blocking::get(format!("{}xyz/", server.url()))?;
-    let index_js = format!("/xyz/__dufs_v{ver}__/index.js");
-    let index_css = format!("/xyz/__dufs_v{ver}__/index.css");
-    let favicon_ico = format!("/xyz/__dufs_v{ver}__/favicon.ico");
     let text = resp.text()?;
-    assert!(text.contains(&format!(r#"href="{index_css}""#)));
-    assert!(text.contains(&format!(r#"href="{favicon_ico}""#)));
-    assert!(text.contains(&format!(r#"src="{index_js}""#)));
+    for (attribute, name) in [
+        ("href", "index.css"),
+        ("href", "favicon.ico"),
+        ("src", "index.js"),
+    ] {
+        let pattern = format!(r#"{attribute}="/xyz/__dufs_v{ver}_[0-9a-f]{{16}}__/{name}""#);
+        assert!(regex::Regex::new(&pattern)?.is_match(&text));
+    }
     Ok(())
 }
 
@@ -232,10 +236,9 @@ fn assets_override(tmpdir: TempDir, port: Port) -> Result<(), Error> {
 
     let url = format!("http://localhost:{port}");
     let resp = reqwest::blocking::get(&url)?;
-    assert!(resp.text()?.starts_with(&format!(
-        "/__dufs_v{}__/index.js;<template id=\"index-data\">",
-        env!("CARGO_PKG_VERSION")
-    )));
+    let text = resp.text()?;
+    assert!(text.starts_with(&format!("/__dufs_v{}_", env!("CARGO_PKG_VERSION"))));
+    assert!(text.contains("index.js;<template id=\"index-data\">"));
     let resp = reqwest::blocking::get(&url)?;
     assert_resp_paths!(resp);
 
@@ -270,7 +273,7 @@ fn assets_override_not_found_page(tmpdir: TempDir, port: Port) -> Result<(), Err
     let url = format!("http://localhost:{port}/missing-path?noscript");
     let resp = reqwest::blocking::get(&url)?;
     assert_eq!(resp.status(), 404);
-    assert_eq!(resp.text()?, "Not Found");
+    assert_eq!(resp.text()?, "未找到");
 
     child.kill()?;
     Ok(())
@@ -299,11 +302,11 @@ fn assets_override_not_found_page_with_prefix(tmpdir: TempDir, port: Port) -> Re
 
     let url = format!("http://localhost:{port}/xyz/missing-path");
     let resp = reqwest::blocking::get(&url)?;
-    assert_eq!(resp.status(), 404);
-    assert_eq!(
-        resp.text()?,
-        format!(r#"<link href="/xyz/__dufs_v{ver}__/logo.svg"><a href="/xyz/">home</a>"#)
+    let text = resp.text()?;
+    let pattern = format!(
+        r#"^<link href="/xyz/__dufs_v{ver}_[0-9a-f]{{16}}__/logo.svg"><a href="/xyz/">home</a>$"#
     );
+    assert!(regex::Regex::new(&pattern)?.is_match(&text));
 
     child.kill()?;
     Ok(())

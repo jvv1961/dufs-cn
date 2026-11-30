@@ -47,7 +47,7 @@ fn propfind_dir_depth2(server: TestServer) -> Result<(), Error> {
         .send()?;
     assert_eq!(resp.status(), 400);
     let body = resp.text()?;
-    assert_eq!(body, "Invalid depth: only 0 and 1 are allowed.");
+    assert_eq!(body, "无效的 Depth：仅允许 0 或 1。");
     Ok(())
 }
 

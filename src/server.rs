@@ -1,11 +1,13 @@
 #![allow(clippy::too_many_arguments)]
 
-use crate::auth::{www_authenticate, AccessPaths, AccessPerm, EntryAccess};
+use crate::auth::{www_authenticate, AccessControl, AccessPaths, AccessPerm, EntryAccess};
 use crate::error::DufsErrorCode;
 use crate::http_utils::{body_full, IncomingStream, LengthLimitedStream};
 use crate::noscript::{detect_noscript, generate_noscript_html};
+use crate::user_manager::UserManager;
 use crate::utils::{
     decode_uri, encode_uri, get_file_name, glob, join_within, parse_range, try_get_file_name,
+    unix_now,
 };
 use crate::Args;
 
@@ -20,17 +22,17 @@ use headers::{
     ContentLength, ContentType, ETag, HeaderMap, HeaderMapExt, IfMatch, IfModifiedSince,
     IfNoneMatch, IfRange, IfUnmodifiedSince, LastModified, Range,
 };
-use http_body_util::{combinators::BoxBody, BodyExt, StreamBody};
+use http_body_util::{combinators::BoxBody, BodyExt, Limited, StreamBody};
 use hyper::body::Frame;
 use hyper::{
     body::Incoming,
     header::{
         HeaderValue, AUTHORIZATION, CONNECTION, CONTENT_DISPOSITION, CONTENT_LENGTH, CONTENT_RANGE,
-        CONTENT_TYPE, RANGE,
+        CONTENT_TYPE, COOKIE, LOCATION, RANGE, SET_COOKIE,
     },
     Method, StatusCode, Uri,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::borrow::Cow;
 use std::cmp::Ordering;
@@ -40,9 +42,10 @@ use std::io::SeekFrom;
 use std::net::SocketAddr;
 use std::path::{Component, Path, PathBuf, MAIN_SEPARATOR};
 use std::sync::atomic::{self, AtomicBool};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex as StdMutex};
 use std::time::SystemTime;
 use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWrite};
+use tokio::sync::{Mutex, RwLock};
 use tokio::{fs, io};
 
 use tokio_util::io::{ReaderStream, StreamReader};
@@ -56,12 +59,44 @@ pub type Response = hyper::Response<BoxBody<Bytes, anyhow::Error>>;
 const INDEX_HTML: &str = include_str!("../assets/index.html");
 const INDEX_CSS: &str = include_str!("../assets/index.css");
 const INDEX_JS: &str = include_str!("../assets/index.js");
+const LOGIN_HTML: &str = include_str!("../assets/login.html");
+const ADMIN_HTML: &str = include_str!("../assets/admin.html");
 const FAVICON_ICO: &[u8] = include_bytes!("../assets/favicon.ico");
+
+// Static assets are served as immutable. Include their content in the URL so a
+// deployment never leaves browsers running the previous UI from cache.
+const fn fingerprint_part(mut hash: u64, bytes: &[u8]) -> u64 {
+    let mut index = 0;
+    while index < bytes.len() {
+        hash ^= bytes[index] as u64;
+        hash = hash.wrapping_mul(0x100000001b3);
+        index += 1;
+    }
+    hash
+}
+
+const fn assets_fingerprint() -> u64 {
+    let mut hash = 0xcbf29ce484222325;
+    hash = fingerprint_part(hash, INDEX_HTML.as_bytes());
+    hash = fingerprint_part(hash, INDEX_CSS.as_bytes());
+    hash = fingerprint_part(hash, INDEX_JS.as_bytes());
+    hash = fingerprint_part(hash, LOGIN_HTML.as_bytes());
+    fingerprint_part(hash, ADMIN_HTML.as_bytes())
+}
+
+const ASSETS_FINGERPRINT: u64 = assets_fingerprint();
 const INDEX_NAME: &str = "index.html";
 const BUF_SIZE: usize = 65536;
 const EDITABLE_TEXT_MAX_SIZE: u64 = 4194304; // 4M
 const RESUMABLE_UPLOAD_MIN_SIZE: u64 = 20971520; // 20M
 const HEALTH_CHECK_PATH: &str = "__dufs__/health";
+const LOGIN_PATH: &str = "__dufs_login__";
+const ADMIN_PATH: &str = "__dufs_admin__";
+const ADMIN_USERS_PATH: &str = "__dufs_admin__/users";
+const SESSION_COOKIE: &str = "dufs_session";
+const LOGIN_BODY_LIMIT: usize = 16 * 1024;
+const LOGIN_FAILURE_LIMIT: u32 = 5;
+const LOGIN_FAILURE_WINDOW: u64 = 60;
 pub const MAX_SUBPATHS_COUNT: u64 = 1000;
 
 pub struct Server {
@@ -70,11 +105,19 @@ pub struct Server {
     html: Cow<'static, str>,
     single_file_req_paths: Vec<String>,
     running: Arc<AtomicBool>,
+    login_attempts: StdMutex<HashMap<String, (u32, u64)>>,
+    auth: RwLock<AccessControl>,
+    user_manager: Option<UserManager>,
+    user_mutation_lock: Mutex<()>,
 }
 
 impl Server {
     pub fn init(args: Args, running: Arc<AtomicBool>) -> Result<Self> {
-        let assets_prefix = format!("__dufs_v{}__/", env!("CARGO_PKG_VERSION"));
+        let assets_prefix = format!(
+            "__dufs_v{}_{:016x}__/",
+            env!("CARGO_PKG_VERSION"),
+            ASSETS_FINGERPRINT
+        );
         let single_file_req_paths = if args.path_is_file {
             vec![
                 args.uri_prefix.to_string(),
@@ -95,12 +138,18 @@ impl Server {
             Some(path) => Cow::Owned(std::fs::read_to_string(path.join("index.html"))?),
             None => Cow::Borrowed(INDEX_HTML),
         };
+        let user_manager = UserManager::new(&args);
+        let auth = RwLock::new(args.auth.clone());
         Ok(Self {
             args,
             running,
             single_file_req_paths,
             assets_prefix,
             html,
+            login_attempts: StdMutex::new(HashMap::new()),
+            auth,
+            user_manager,
+            user_mutation_lock: Mutex::new(()),
         })
     }
 
@@ -117,7 +166,7 @@ impl Server {
             http_log_data.insert("remote_addr".to_string(), addr.ip().to_string());
         }
 
-        let mut res = match self.clone().handle(req).await {
+        let mut res = match self.clone().handle(req, addr).await {
             Ok(res) => {
                 http_log_data.insert("status".to_string(), res.status().as_u16().to_string());
                 if !uri.path().starts_with(assets_prefix) {
@@ -143,7 +192,11 @@ impl Server {
         Ok(res)
     }
 
-    pub async fn handle(self: Arc<Self>, req: Request) -> Result<Response> {
+    pub async fn handle(
+        self: Arc<Self>,
+        req: Request,
+        addr: Option<SocketAddr>,
+    ) -> Result<Response> {
         let mut res = Response::default();
 
         let req_path = req.uri().path();
@@ -163,6 +216,11 @@ impl Server {
                 .handle_internal(&relative_path, method == Method::HEAD, headers, &mut res)
                 .await?
         {
+            return Ok(res);
+        }
+
+        if relative_path == LOGIN_PATH && method == Method::POST {
+            self.handle_login(req, addr, &mut res).await?;
             return Ok(res);
         }
 
@@ -188,9 +246,10 @@ impl Server {
             .map(|(k, v)| (k.to_string(), v.to_string()))
             .collect();
 
-        let (user, access_paths, via_token, stale) = self
-            .args
+        let (mut user, mut access_paths, via_token, stale) = self
             .auth
+            .read()
+            .await
             .guard(
                 &relative_path,
                 &method,
@@ -202,9 +261,39 @@ impl Server {
             )
             .await;
 
+        // Explicit Authorization headers keep their original WebDAV semantics.
+        // Otherwise a valid browser cookie upgrades anonymous read access.
+        if authorization.is_none() {
+            if let Some(token) = self.session_token(headers) {
+                if let Some((session_user, session_access)) = self
+                    .auth
+                    .read()
+                    .await
+                    .guard_session(token, &relative_path, &method, &self.args.serve_path)
+                    .await
+                {
+                    user = Some(session_user);
+                    access_paths = session_access;
+                }
+            }
+        }
+
         let (user, access_paths) = match (user, access_paths) {
             (None, None) => {
-                self.auth_reject(&mut res, stale)?;
+                self.auth_reject(&mut res, stale).await?;
+                // Browser requests must receive an actionable 401 instead of a
+                // native authentication challenge. Explicit Authorization
+                // headers retain their original WebDAV behaviour.
+                let is_browser_check = method.as_str() == "CHECKAUTH"
+                    && headers
+                        .get("x-requested-with")
+                        .and_then(|value| value.to_str().ok())
+                        .is_some_and(|value| value.eq_ignore_ascii_case("XMLHttpRequest"));
+                if authorization.is_none()
+                    && (is_browser_check || self.session_token(headers).is_some())
+                {
+                    res.headers_mut().remove(hyper::header::WWW_AUTHENTICATE);
+                }
                 return Ok(res);
             }
             (Some(_), None) => {
@@ -225,25 +314,78 @@ impl Server {
                 }
                 None => {
                     if has_query_flag(&query_params, "login") || !access_paths.perm().readwrite() {
-                        self.auth_reject(&mut res, false)?
+                        self.auth_reject(&mut res, false).await?
                     } else {
                         *res.body_mut() = body_full("");
                     }
                 }
             }
+            let is_browser_check = headers
+                .get("x-requested-with")
+                .and_then(|value| value.to_str().ok())
+                .is_some_and(|value| value.eq_ignore_ascii_case("XMLHttpRequest"));
+            if authorization.is_none() && is_browser_check {
+                res.headers_mut().remove(hyper::header::WWW_AUTHENTICATE);
+            }
             return Ok(res);
         } else if method.as_str() == "LOGOUT" {
-            self.auth_reject(&mut res, false)?;
+            self.auth_reject(&mut res, false).await?;
             return Ok(res);
         }
 
         let head_only = method == Method::HEAD || method == Method::OPTIONS;
 
+        if relative_path == ADMIN_PATH && (method == Method::GET || method == Method::HEAD) {
+            if user.is_none() || via_token {
+                let next = urlencoding::encode(&request_target);
+                let location = format!("{}{}?next={next}", self.args.uri_prefix, LOGIN_PATH);
+                *res.status_mut() = StatusCode::SEE_OTHER;
+                res.headers_mut()
+                    .insert(LOCATION, HeaderValue::from_str(&location)?);
+                res.headers_mut()
+                    .insert("cache-control", HeaderValue::from_static("no-store"));
+                return Ok(res);
+            }
+            let output = self.render_html(ADMIN_HTML);
+            *res.status_mut() = StatusCode::OK;
+            res.headers_mut().insert(
+                CONTENT_TYPE,
+                HeaderValue::from_static("text/html; charset=utf-8"),
+            );
+            res.headers_mut()
+                .insert("cache-control", HeaderValue::from_static("no-store"));
+            res.headers_mut()
+                .typed_insert(ContentLength(output.len() as u64));
+            if method != Method::HEAD {
+                *res.body_mut() = body_full(output);
+            }
+            return Ok(res);
+        }
+
+        if relative_path == ADMIN_USERS_PATH
+            || relative_path.starts_with(&format!("{ADMIN_USERS_PATH}/"))
+        {
+            if user.is_none() || via_token {
+                *res.status_mut() = StatusCode::UNAUTHORIZED;
+                *res.body_mut() = body_full(r#"{"error":"需要管理员登录"}"#);
+                return Ok(res);
+            }
+            self.handle_admin_users(
+                req,
+                &relative_path,
+                user.as_deref().unwrap_or_default(),
+                &method,
+                &mut res,
+            )
+            .await?;
+            return Ok(res);
+        }
+
         if has_query_flag(&query_params, "tokengen") {
             // A share token must not be able to mint another token, otherwise a
             // short-lived link could be renewed forever regardless of expiry.
             if via_token {
-                self.auth_reject(&mut res, false)?;
+                self.auth_reject(&mut res, false).await?;
                 return Ok(res);
             }
             self.handle_tokengen(&relative_path, user, head_only, &mut res)
@@ -565,7 +707,33 @@ impl Server {
         res: &mut Response,
     ) -> Result<()> {
         ensure_path_parent(path).await?;
+        // Creating a file must not truncate a file that appeared after the
+        // request was routed. OpenOptions performs the existence check and
+        // creation atomically, including during concurrent uploads.
+        let create_only = upload_offset.is_none()
+            && req
+                .headers()
+                .get(hyper::header::IF_NONE_MATCH)
+                .and_then(|value| value.to_str().ok())
+                .is_some_and(|value| value.trim() == "*");
         let (mut file, status) = match upload_offset {
+            None if create_only => {
+                let file = match fs::OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .open(path)
+                    .await
+                {
+                    Ok(file) => file,
+                    Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => {
+                        DufsErrorCode::PreconditionFailed
+                            .respond_with(res, "同名文件已存在，未覆盖原文件");
+                        return Ok(());
+                    }
+                    Err(err) => return Err(err.into()),
+                };
+                (file, StatusCode::CREATED)
+            }
             None => (fs::File::create(path).await?, StatusCode::CREATED),
             Some(offset) if offset == size => (
                 fs::OpenOptions::new().append(true).open(path).await?,
@@ -651,6 +819,7 @@ impl Server {
             access_paths,
             res,
         )
+        .await
     }
 
     async fn handle_search_dir(
@@ -711,6 +880,7 @@ impl Server {
             access_paths,
             res,
         )
+        .await
     }
 
     async fn handle_zip_dir(
@@ -898,7 +1068,31 @@ impl Server {
         headers: &HeaderMap<HeaderValue>,
         res: &mut Response,
     ) -> Result<bool> {
-        if let Some(name) = req_path.strip_prefix(&self.assets_prefix) {
+        if req_path == LOGIN_PATH {
+            let output = self.render_html(LOGIN_HTML);
+            *res.status_mut() = StatusCode::OK;
+            res.headers_mut().insert(
+                CONTENT_TYPE,
+                HeaderValue::from_static("text/html; charset=utf-8"),
+            );
+            res.headers_mut()
+                .insert("cache-control", HeaderValue::from_static("no-store"));
+            res.headers_mut().insert(
+                "x-content-type-options",
+                HeaderValue::from_static("nosniff"),
+            );
+            res.headers_mut()
+                .typed_insert(ContentLength(output.len() as u64));
+            if !head_only {
+                *res.body_mut() = body_full(output);
+            }
+            return Ok(true);
+        }
+        let legacy_assets_prefix = format!("__dufs_v{}__/", env!("CARGO_PKG_VERSION"));
+        if let Some(name) = req_path
+            .strip_prefix(&self.assets_prefix)
+            .or_else(|| req_path.strip_prefix(&legacy_assets_prefix))
+        {
             match self.args.assets.as_ref() {
                 Some(assets_path) => {
                     let path = match join_within(assets_path, name) {
@@ -1182,7 +1376,7 @@ impl Server {
             uri_prefix: self.args.uri_prefix.clone(),
             allow_upload: self.args.allow_upload && readwrite,
             allow_delete: self.args.allow_delete && readwrite,
-            auth: self.args.auth.has_users(),
+            auth: self.auth.read().await.has_users(),
             user,
             editable,
         };
@@ -1230,11 +1424,15 @@ impl Server {
         let user = match user {
             Some(user) => user,
             None => {
-                self.auth_reject(res, false)?;
+                self.auth_reject(res, false).await?;
                 return Ok(());
             }
         };
-        let output = self.args.auth.generate_token(relative_path, &user)?;
+        let output = self
+            .auth
+            .read()
+            .await
+            .generate_token(relative_path, &user)?;
         res.headers_mut()
             .typed_insert(ContentType::from(mime_guess::mime::TEXT_PLAIN_UTF_8));
         res.headers_mut()
@@ -1409,7 +1607,7 @@ impl Server {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn send_index(
+    async fn send_index(
         &self,
         path: &Path,
         mut paths: Vec<PathItem>,
@@ -1477,7 +1675,7 @@ impl Server {
             allow_search: self.args.allow_search,
             allow_archive: self.args.allow_archive,
             dir_exists: exist,
-            auth: self.args.auth.has_users(),
+            auth: self.auth.read().await.has_users(),
             user,
             paths,
         };
@@ -1512,10 +1710,271 @@ impl Server {
         Ok(())
     }
 
-    fn auth_reject(&self, res: &mut Response, stale: bool) -> Result<()> {
+    async fn handle_admin_users(
+        &self,
+        req: Request,
+        path: &str,
+        current_user: &str,
+        method: &Method,
+        res: &mut Response,
+    ) -> Result<()> {
+        res.headers_mut()
+            .insert("cache-control", HeaderValue::from_static("no-store"));
+        let Some(manager) = self.user_manager.as_ref() else {
+            return admin_json(
+                res,
+                StatusCode::SERVICE_UNAVAILABLE,
+                serde_json::json!({"error": "用户管理需要服务端 YAML 配置文件"}),
+            );
+        };
+        let suffix = path.strip_prefix(ADMIN_USERS_PATH).unwrap_or_default();
+
+        if suffix.is_empty() && method == Method::GET {
+            let users: Vec<_> = self
+                .auth
+                .read()
+                .await
+                .user_records()
+                .into_iter()
+                .map(|(username, _)| {
+                    serde_json::json!({"username": username, "current": username == current_user})
+                })
+                .collect();
+            return admin_json(res, StatusCode::OK, serde_json::json!({"users": users}));
+        }
+
+        if suffix.is_empty() && method == Method::POST {
+            let input: Option<AdminUserInput> = read_admin_json(req, res).await?;
+            let Some(input) = input else { return Ok(()) };
+            let username = input.username.unwrap_or_default();
+            let password = input.password.unwrap_or_default();
+            let _guard = self.user_mutation_lock.lock().await;
+            let current = self.auth.read().await.clone();
+            match manager.add_user(&current, &username, &password) {
+                Ok(updated) => {
+                    *self.auth.write().await = updated;
+                    log::info!("Administrator '{current_user}' created user '{username}'");
+                    return admin_json(
+                        res,
+                        StatusCode::CREATED,
+                        serde_json::json!({"username": username}),
+                    );
+                }
+                Err(err) => return admin_user_error(res, err),
+            }
+        }
+
+        let username = suffix.strip_prefix('/').unwrap_or_default();
+        if username.is_empty() || username.contains('/') {
+            return admin_json(
+                res,
+                StatusCode::NOT_FOUND,
+                serde_json::json!({"error": "接口不存在"}),
+            );
+        }
+        let username = decode_uri(username)
+            .ok_or_else(|| anyhow!("Invalid username"))?
+            .into_owned();
+
+        if method == Method::PUT {
+            let input: Option<AdminUserInput> = read_admin_json(req, res).await?;
+            let Some(input) = input else { return Ok(()) };
+            let password = input.password.unwrap_or_default();
+            let _guard = self.user_mutation_lock.lock().await;
+            let current = self.auth.read().await.clone();
+            match manager.reset_password(&current, &username, &password) {
+                Ok(updated) => {
+                    *self.auth.write().await = updated;
+                    log::info!("Administrator '{current_user}' reset password for '{username}'");
+                    return admin_json(
+                        res,
+                        StatusCode::OK,
+                        serde_json::json!({"username": username, "reauth": username == current_user}),
+                    );
+                }
+                Err(err) => return admin_user_error(res, err),
+            }
+        }
+
+        if method == Method::DELETE {
+            if username == current_user {
+                return admin_json(
+                    res,
+                    StatusCode::BAD_REQUEST,
+                    serde_json::json!({"error": "不能删除当前登录账号"}),
+                );
+            }
+            let _guard = self.user_mutation_lock.lock().await;
+            let current = self.auth.read().await.clone();
+            match manager.delete_user(&current, &username) {
+                Ok(updated) => {
+                    *self.auth.write().await = updated;
+                    log::info!("Administrator '{current_user}' deleted user '{username}'");
+                    return admin_json(
+                        res,
+                        StatusCode::OK,
+                        serde_json::json!({"deleted": username}),
+                    );
+                }
+                Err(err) => return admin_user_error(res, err),
+            }
+        }
+
+        admin_json(
+            res,
+            StatusCode::METHOD_NOT_ALLOWED,
+            serde_json::json!({"error": "不支持的请求方式"}),
+        )
+    }
+
+    fn session_token<'a>(&self, headers: &'a HeaderMap<HeaderValue>) -> Option<&'a str> {
+        let cookies = headers.get(COOKIE)?.to_str().ok()?;
+        cookies.split(';').find_map(|cookie| {
+            let (name, value) = cookie.trim().split_once('=')?;
+            (name == SESSION_COOKIE && !value.is_empty()).then_some(value)
+        })
+    }
+
+    fn session_cookie(&self, value: &str, max_age: u64) -> Result<HeaderValue> {
+        let mut cookie = format!(
+            "{SESSION_COOKIE}={value}; Path={}; Max-Age={max_age}; HttpOnly; SameSite=Strict",
+            self.args.uri_prefix
+        );
+        if self.args.tls_cert.is_some() {
+            cookie.push_str("; Secure");
+        }
+        Ok(HeaderValue::from_str(&cookie)?)
+    }
+
+    fn login_rate_key(&self, addr: Option<SocketAddr>, username: &str) -> String {
+        let ip = addr
+            .map(|value| value.ip().to_string())
+            .unwrap_or_else(|| "unknown".to_string());
+        format!("{ip}:{username}")
+    }
+
+    fn login_blocked(&self, key: &str) -> bool {
+        let now = unix_now().as_secs();
+        let attempts = self.login_attempts.lock().unwrap();
+        attempts.get(key).is_some_and(|(count, started)| {
+            *count >= LOGIN_FAILURE_LIMIT && now.saturating_sub(*started) < LOGIN_FAILURE_WINDOW
+        })
+    }
+
+    fn record_login_failure(&self, key: String) {
+        let now = unix_now().as_secs();
+        let mut attempts = self.login_attempts.lock().unwrap();
+        if attempts.len() >= 1024 {
+            attempts.retain(|_, (_, started)| now.saturating_sub(*started) < LOGIN_FAILURE_WINDOW);
+            if attempts.len() >= 1024 {
+                attempts.clear();
+            }
+        }
+        let entry = attempts.entry(key).or_insert((0, now));
+        if now.saturating_sub(entry.1) >= LOGIN_FAILURE_WINDOW {
+            *entry = (1, now);
+        } else {
+            entry.0 = entry.0.saturating_add(1);
+        }
+    }
+
+    fn clear_login_failures(&self, key: &str) {
+        self.login_attempts.lock().unwrap().remove(key);
+    }
+
+    async fn handle_login(
+        &self,
+        req: Request,
+        addr: Option<SocketAddr>,
+        res: &mut Response,
+    ) -> Result<()> {
+        res.headers_mut()
+            .insert("cache-control", HeaderValue::from_static("no-store"));
+        res.headers_mut().insert(
+            "x-content-type-options",
+            HeaderValue::from_static("nosniff"),
+        );
+
+        if req.uri().query().is_some_and(|query| {
+            form_urlencoded::parse(query.as_bytes()).any(|(key, _)| key == "logout")
+        }) {
+            res.headers_mut()
+                .insert(SET_COOKIE, self.session_cookie("", 0)?);
+            *res.status_mut() = StatusCode::OK;
+            *res.body_mut() = body_full(r#"{"status":"logged_out"}"#);
+            return Ok(());
+        }
+
+        if !self.auth.read().await.has_users() {
+            *res.status_mut() = StatusCode::NOT_FOUND;
+            return Ok(());
+        }
+        if req
+            .headers()
+            .get(CONTENT_LENGTH)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.parse::<usize>().ok())
+            .is_some_and(|length| length > LOGIN_BODY_LIMIT)
+        {
+            *res.status_mut() = StatusCode::PAYLOAD_TOO_LARGE;
+            return Ok(());
+        }
+        let body = match Limited::new(req.into_body(), LOGIN_BODY_LIMIT)
+            .collect()
+            .await
+        {
+            Ok(body) => body.to_bytes(),
+            Err(_) => {
+                *res.status_mut() = StatusCode::PAYLOAD_TOO_LARGE;
+                return Ok(());
+            }
+        };
+        let params: HashMap<String, String> = form_urlencoded::parse(&body)
+            .map(|(key, value)| (key.into_owned(), value.into_owned()))
+            .collect();
+        let username = params.get("username").map(String::as_str).unwrap_or("");
+        let password = params.get("password").map(String::as_str).unwrap_or("");
+        if username.is_empty()
+            || username.len() > 256
+            || password.is_empty()
+            || password.len() > 1024
+        {
+            *res.status_mut() = StatusCode::BAD_REQUEST;
+            return Ok(());
+        }
+
+        let rate_key = self.login_rate_key(addr, username);
+        if self.login_blocked(&rate_key) {
+            *res.status_mut() = StatusCode::TOO_MANY_REQUESTS;
+            res.headers_mut()
+                .insert("retry-after", HeaderValue::from_static("60"));
+            return Ok(());
+        }
+        if !self.auth.read().await.verify_login(username, password) {
+            self.record_login_failure(rate_key);
+            *res.status_mut() = StatusCode::UNAUTHORIZED;
+            *res.body_mut() = body_full(r#"{"error":"invalid_credentials"}"#);
+            return Ok(());
+        }
+
+        self.clear_login_failures(&rate_key);
+        let token = self.auth.read().await.create_session(username)?;
+        res.headers_mut()
+            .insert(SET_COOKIE, self.session_cookie(&token, 259200)?);
+        *res.status_mut() = StatusCode::OK;
+        res.headers_mut().insert(
+            CONTENT_TYPE,
+            HeaderValue::from_static("application/json; charset=utf-8"),
+        );
+        *res.body_mut() = body_full(serde_json::json!({"user": username}).to_string());
+        Ok(())
+    }
+
+    async fn auth_reject(&self, res: &mut Response, stale: bool) -> Result<()> {
         set_webdav_headers(res);
 
-        www_authenticate(res, &self.args, stale)?;
+        let use_hashed_password = self.auth.read().await.has_hashed_password();
+        www_authenticate(res, stale, use_hashed_password)?;
         *res.status_mut() = StatusCode::UNAUTHORIZED;
         Ok(())
     }
@@ -1557,9 +2016,10 @@ impl Server {
 
         let authorization = headers.get(AUTHORIZATION);
         let request_target = req.uri().to_string();
-        let guard = self
-            .args
+        let mut guard = self
             .auth
+            .read()
+            .await
             .guard(
                 &dest_path,
                 req.method(),
@@ -1570,6 +2030,19 @@ impl Server {
                 &self.args.serve_path,
             )
             .await;
+        if authorization.is_none() {
+            if let Some(token) = self.session_token(headers) {
+                if let Some((session_user, session_access)) = self
+                    .auth
+                    .read()
+                    .await
+                    .guard_session(token, &dest_path, req.method(), &self.args.serve_path)
+                    .await
+                {
+                    guard = (Some(session_user), session_access, false, false);
+                }
+            }
+        }
 
         match guard {
             (_, Some(_), _, _) => {}
@@ -1768,6 +2241,75 @@ pub enum DataKind {
     Index,
     Edit,
     View,
+}
+
+#[derive(Debug, Deserialize)]
+struct AdminUserInput {
+    username: Option<String>,
+    password: Option<String>,
+}
+
+async fn read_admin_json<T: for<'de> Deserialize<'de>>(
+    req: Request,
+    res: &mut Response,
+) -> Result<Option<T>> {
+    if req
+        .headers()
+        .get(CONTENT_LENGTH)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.parse::<usize>().ok())
+        .is_some_and(|length| length > LOGIN_BODY_LIMIT)
+    {
+        *res.status_mut() = StatusCode::PAYLOAD_TOO_LARGE;
+        return Ok(None);
+    }
+    let body = match Limited::new(req.into_body(), LOGIN_BODY_LIMIT)
+        .collect()
+        .await
+    {
+        Ok(body) => body.to_bytes(),
+        Err(_) => {
+            *res.status_mut() = StatusCode::PAYLOAD_TOO_LARGE;
+            return Ok(None);
+        }
+    };
+    match serde_json::from_slice(&body) {
+        Ok(value) => Ok(Some(value)),
+        Err(_) => {
+            admin_json(
+                res,
+                StatusCode::BAD_REQUEST,
+                serde_json::json!({"error": "请求数据格式不正确"}),
+            )?;
+            Ok(None)
+        }
+    }
+}
+
+fn admin_json(res: &mut Response, status: StatusCode, value: serde_json::Value) -> Result<()> {
+    *res.status_mut() = status;
+    res.headers_mut().insert(
+        CONTENT_TYPE,
+        HeaderValue::from_static("application/json; charset=utf-8"),
+    );
+    res.headers_mut()
+        .insert("cache-control", HeaderValue::from_static("no-store"));
+    *res.body_mut() = body_full(serde_json::to_string(&value)?);
+    Ok(())
+}
+
+fn admin_user_error(res: &mut Response, err: anyhow::Error) -> Result<()> {
+    let message = err.to_string();
+    let status = if message.contains("已存在") {
+        StatusCode::CONFLICT
+    } else if message.contains("不存在") {
+        StatusCode::NOT_FOUND
+    } else if message.contains("无法读取") || message.contains("配置文件") {
+        StatusCode::INTERNAL_SERVER_ERROR
+    } else {
+        StatusCode::BAD_REQUEST
+    };
+    admin_json(res, status, serde_json::json!({"error": message}))
 }
 
 #[derive(Debug, Serialize)]

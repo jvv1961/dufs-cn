@@ -6,8 +6,14 @@
 /docs/
 /benches/
 /tmp/
+/vendor/
+/output/
+/data/
+/.deploy-backup/
+*.tar.gz
 
 # Files
 .gitignore
 *.md
 LICENSE*
+/config

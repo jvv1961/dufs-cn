@@ -142,3 +142,24 @@ fn archive_disabled(server: TestServer) -> Result<(), Error> {
     assert_eq!(error_code(&resp), Some("archive-disabled"));
     Ok(())
 }
+
+#[rstest]
+fn create_only_upload_never_truncates_existing_file(
+    #[with(&["-A"])] server: TestServer,
+) -> Result<(), Error> {
+    let path = server.path().join("test.txt");
+    let original = std::fs::read_to_string(&path)?;
+    let url = format!("{}test.txt", server.url());
+    let resp = fetch!(b"PUT", &url)
+        .header("If-None-Match", "*")
+        .body("replacement")
+        .send()?;
+    assert_eq!(resp.status(), 412);
+    assert_eq!(error_code(&resp), Some("precondition-failed"));
+    assert_eq!(std::fs::read_to_string(&path)?, original);
+
+    let resp = fetch!(b"PUT", &url).body("replacement").send()?;
+    assert_eq!(resp.status(), 201);
+    assert_eq!(std::fs::read_to_string(&path)?, "replacement");
+    Ok(())
+}

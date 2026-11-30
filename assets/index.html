@@ -3,7 +3,8 @@
 
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="light" />
   <noscript>
     <meta http-equiv="refresh" content="0; url=?noscript">
   </noscript>
@@ -13,160 +14,216 @@
 
 <body>
   <div class="app">
-    <aside class="rail">
-      <div class="rail-brand">
-        <span class="rail-logo">
-          <svg viewBox="0 0 16 16" width="17" height="17"><path d="M1 3.5A1.5 1.5 0 0 1 2.5 2h3.379a1.5 1.5 0 0 1 1.06.44l.708.707a1.5 1.5 0 0 0 1.06.44H13.5A1.5 1.5 0 0 1 15 5.085v6.415a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 1 11.5v-8z"/></svg>
-        </span>
-        <span class="rail-title">Dufs</span>
-      </div>
-      <div class="rail-body">
-        <section class="rail-group">
-          <h2 class="rail-label">目录</h2>
-          <div class="rail-tree"></div>
-        </section>
-        <section class="rail-group">
-          <h2 class="rail-label">类型</h2>
-          <nav class="rail-filters"></nav>
-        </section>
-      </div>
-      <div class="rail-foot">轻量文件服务器</div>
-    </aside>
-
     <div class="sheet">
       <header class="head">
-        <div class="breadcrumb"></div>
+        <a class="head-brand" href="__PATH_PREFIX__" aria-label="Dufs 首页">
+          <span class="rail-logo"><svg viewBox="0 0 16 16" width="17" height="17"><path d="M1 3.5A1.5 1.5 0 0 1 2.5 2h3.379a1.5 1.5 0 0 1 1.06.44l.708.707a1.5 1.5 0 0 1 1.06.44H13.5A1.5 1.5 0 0 1 15 5.085v6.415a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 1 11.5v-8z"/></svg></span>
+          <span class="rail-title">dufs<span class="brand-dot">.</span></span><span class="brand-caption">FILE SPACE</span>
+        </a>
+        <nav class="main-nav" aria-label="主导航">
+          <a class="nav-item nav-home active" href="__PATH_PREFIX__" aria-current="page">文件管理</a>
+          <a class="nav-item admin-users hidden" href="__PATH_PREFIX____dufs_admin__" title="用户管理" aria-label="用户管理">
+            <svg viewBox="0 0 24 24" width="17" height="17"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></g></svg>
+            <span class="action-label">用户管理</span>
+          </a>
+        </nav>
         <div class="head-tools">
-          <form class="searchbar hidden">
-            <div class="icon">
-              <svg width="16" height="16" viewBox="0 0 16 16">
-                <path d="M11.742 10.344a6.5 6.5 0 1 0-1.397 1.398h-.001c.03.04.062.078.098.115l3.85 3.85a1 1 0 0 0 1.415-1.414l-3.85-3.85a1.007 1.007 0 0 0-.115-.1zM12 6.5a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0z" />
-              </svg>
-            </div>
-            <input id="search" title="搜索文件或文件夹" placeholder="搜索文件或文件夹（按 / 聚焦）" name="q" type="text" maxlength="128" autocomplete="off" tabindex="1">
-            <input type="submit" hidden />
-          </form>
-          <div class="segmented hidden">
-            <button type="button" class="seg-btn active" data-view="list" title="列表视图" aria-label="列表视图">
-              <svg viewBox="0 0 16 16" width="15" height="15"><path d="M2 3.5A1.5 1.5 0 0 1 3.5 2h9A1.5 1.5 0 0 1 14 3.5v9a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 12.5v-9zM3.5 3a.5.5 0 0 0-.5.5v9a.5.5 0 0 0 .5.5h9a.5.5 0 0 0 .5-.5v-9a.5.5 0 0 0-.5-.5h-9zM5 5h6v1.5H5V5zm0 3h6v1.5H5V8zm0 3h4v1.5H5V11z"/></svg>
-            </button>
-            <button type="button" class="seg-btn" data-view="grid" title="网格视图" aria-label="网格视图">
-              <svg viewBox="0 0 16 16" width="15" height="15"><path d="M2 2.5A1.5 1.5 0 0 1 3.5 1h3A1.5 1.5 0 0 1 8 2.5v3A1.5 1.5 0 0 1 6.5 7h-3A1.5 1.5 0 0 1 2 5.5v-3zM3.5 2a.5.5 0 0 0-.5.5v3a.5.5 0 0 0 .5.5h3a.5.5 0 0 0 .5-.5v-3a.5.5 0 0 0-.5-.5h-3zM9 2.5A1.5 1.5 0 0 1 10.5 1h3A1.5 1.5 0 0 1 15 2.5v3A1.5 1.5 0 0 1 13.5 7h-3A1.5 1.5 0 0 1 9 5.5v-3zM10.5 2a.5.5 0 0 0-.5.5v3a.5.5 0 0 0 .5.5h3a.5.5 0 0 0 .5-.5v-3a.5.5 0 0 0-.5-.5h-3zM2 9.5A1.5 1.5 0 0 1 3.5 8h3A1.5 1.5 0 0 1 8 9.5v3A1.5 1.5 0 0 1 6.5 14h-3A1.5 1.5 0 0 1 2 12.5v-3zM3.5 9a.5.5 0 0 0-.5.5v3a.5.5 0 0 0 .5.5h3a.5.5 0 0 0 .5-.5v-3a.5.5 0 0 0-.5-.5h-3zM9 9.5A1.5 1.5 0 0 1 10.5 8h3a1.5 1.5 0 0 1 1.5 1.5v3a1.5 1.5 0 0 1-1.5 1.5h-3A1.5 1.5 0 0 1 9 12.5v-3zM10.5 9a.5.5 0 0 0-.5.5v3a.5.5 0 0 0 .5.5h3a.5.5 0 0 0 .5-.5v-3a.5.5 0 0 0-.5-.5h-3z"/></svg>
-            </button>
-          </div>
-          <div class="toolbox">
-            <a href="" class="control download hidden" title="下载文件" download="">
-              <svg width="16" height="16" viewBox="0 0 16 16">
-                <path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5z" />
-                <path d="M7.646 11.854a.5.5 0 0 0 .708 0l3-3a.5.5 0 0 0-.708-.708L8.5 10.293V1.5a.5.5 0 0 0-1 0v8.793L5.354 8.146a.5.5 0 1 0-.708.708l3 3z" />
-              </svg>
-            </a>
-            <div class="control move-file hidden" title="移动 / 重命名">
-              <svg class="icon-move" width="16" height="16" viewBox="0 0 16 16">
-                <path fill-rule="evenodd" d="M1.5 1.5A.5.5 0 0 0 1 2v4.8a2.5 2.5 0 0 0 2.5 2.5h9.793l-3.347 3.346a.5.5 0 0 0 .708.708l4.2-4.2a.5.5 0 0 0 0-.708l-4-4a.5.5 0 0 0-.708.708L13.293 8.3H3.5A1.5 1.5 0 0 1 2 6.8V2a.5.5 0 0 0-.5-.5z"></path>
-              </svg>
-            </div>
-            <div class="control delete-file hidden" title="删除">
-              <svg class="icon-delete" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
-                <path d="M6.854 7.146a.5.5 0 1 0-.708.708L7.293 9l-1.147 1.146a.5.5 0 0 0 .708.708L8 9.707l1.146 1.147a.5.5 0 0 0 .708-.708L8.707 9l1.147-1.146a.5.5 0 0 0-.708-.708L8 8.293 6.854 7.146z" />
-                <path d="M14 14V4.5L9.5 0H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2zM9.5 3A1.5 1.5 0 0 0 11 4.5h2V14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1h5.5v2z" />
-              </svg>
-            </div>
-            <div class="control new-folder hidden" title="新建文件夹">
-              <svg width="16" height="16" viewBox="0 0 16 16">
-                <path d="m.5 3 .04.87a1.99 1.99 0 0 0-.342 1.311l.637 7A2 2 0 0 0 2.826 14H9v-1H2.826a1 1 0 0 1-.995-.91l-.637-7A1 1 0 0 1 2.19 4h11.62a1 1 0 0 1 .996 1.09L14.54 8h1.005l.256-2.819A2 2 0 0 0 13.81 3H9.828a1.5 1.5 0 0 1-1.414-.586l-.828-.828A2 2 0 0 0 6.172 1H2.5a2 2 0 0 0-2 2zm5.672-1a1 1 0 0 1 .707.293L7.586 3H2.19c-.24 0-.47.042-.683.12L1.5 2.98a1 1 0 0 1 1-.98h3.672z" />
-                <path d="M13.5 10a.5.5 0 0 1 .5.5V12h1.5a.5.5 0 1 1 0 1H14v1.5a.5.5 0 0 1-1 0V13h-1.5a.5.5 0 0 1 0-1H13v-1.5a.5.5 0 0 1 .5-.5z" />
-              </svg>
-            </div>
-            <div class="control new-file hidden" title="新建文件">
-              <svg width="16" height="16" viewBox="0 0 16 16">
-                <path d="M8 6.5a.5.5 0 0 1 .5.5v1.5H10a.5.5 0 0 1 0 1H8.5V11a.5.5 0 0 1-1 0V9.5H6a.5.5 0 0 1 0-1h1.5V7a.5.5 0 0 1 .5-.5z" />
-                <path d="M14 4.5V14a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V2a2 2 0 0 1 2-2h5.5L14 4.5zm-3 0A1.5 1.5 0 0 1 9.5 3V1H4a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V4.5h-2z" />
-              </svg>
-            </div>
-            <div class="control upload-file hidden" title="上传文件 / 文件夹">
-              <label for="file">
-                <svg width="16" height="16" viewBox="0 0 16 16">
-                  <path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5z" />
-                  <path d="M7.646 1.146a.5.5 0 0 1 .708 0l3 3a.5.5 0 0 1-.708.708L8.5 2.707V11.5a.5.5 0 0 1-1 0V2.707L5.354 4.854a.5.5 0 1 1-.708-.708l3-3z" />
-                </svg>
-                <span class="btn-label">上传</span>
-              </label>
-              <input type="file" id="file" title="上传文件 / 文件夹" name="file" multiple>
-            </div>
-          </div>
           <div class="toolbox-right">
-            <div class="login-btn hidden" title="登录">
-              <svg width="16" height="16" viewBox="0 0 16 16">
-                <path fill-rule="evenodd" d="M6 3.5a.5.5 0 0 1 .5-.5h8a.5.5 0 0 1 .5.5v9a.5.5 0 0 1-.5.5h-8a.5.5 0 0 1-.5-.5v-2a.5.5 0 0 0-1 0v2A1.5 1.5 0 0 0 6.5 14h8a1.5 1.5 0 0 0 1.5-1.5v-9A1.5 1.5 0 0 0 14.5 2h-8A1.5 1.5 0 0 0 5 3.5v2a.5.5 0 0 0 1 0v-2z" />
-                <path fill-rule="evenodd" d="M11.854 8.354a.5.5 0 0 0 0-.708l-3-3a.5.5 0 1 0-.708.708L10.293 7.5H1.5a.5.5 0 0 0 0 1h8.793l-2.147 2.146a.5.5 0 0 0 .708.708l3-3z" />
-              </svg>
+            <button type="button" class="transfer-trigger hidden" aria-controls="transfer-panel" aria-expanded="false">
+              <svg viewBox="0 0 24 24" width="17" height="17"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m8 3-4 4 4 4"/><path d="M4 7h16"/><path d="m16 21 4-4-4-4"/><path d="M20 17H4"/></g></svg>
+              <span class="action-label">传输任务</span><span class="count-badge" id="transfer-count">0</span>
+            </button>
+            <div class="account-wrap hidden">
+              <button type="button" class="account" id="account-button" title="账户菜单" aria-controls="account-menu" aria-expanded="false" aria-haspopup="menu">
+                <span class="avatar" id="user-avatar" aria-hidden="true">A</span><span class="user-name"></span><span class="account-chevron" aria-hidden="true">▾</span>
+              </button>
+              <div class="popover account-menu" id="account-menu" role="menu" hidden>
+                <div class="account-summary"><strong class="account-display-name"></strong><span>已登录当前文件空间</span></div>
+                <button type="button" class="logout-btn hidden" title="退出登录" role="menuitem">
+                  <svg width="16" height="16" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></g></svg>
+                  <span>退出登录</span>
+                </button>
+              </div>
             </div>
-            <div class="logout-btn hidden" title="退出登录">
-              <svg width="16" height="16" viewBox="0 0 16 16">
-                <path fill-rule="evenodd" d="M10 3.5a.5.5 0 0 0-.5-.5h-8a.5.5 0 0 0-.5.5v9a.5.5 0 0 0 .5.5h8a.5.5 0 0 0 .5-.5v-2a.5.5 0 0 1 1 0v2A1.5 1.5 0 0 1 9.5 14h-8A1.5 1.5 0 0 1 0 12.5v-9A1.5 1.5 0 0 1 1.5 2h8A1.5 1.5 0 0 1 11 3.5v2a.5.5 0 0 1-1 0z" />
-                <path fill-rule="evenodd" d="M4.146 8.354a.5.5 0 0 1 0-.708l3-3a.5.5 0 1 1 .708.708L5.707 7.5H14.5a.5.5 0 0 1 0 1H5.707l2.147 2.146a.5.5 0 0 1-.708.708z" />
-              </svg>
-              <span class="user-name"></span>
-            </div>
-            <div class="save-btn hidden" title="保存文件">
-              <svg viewBox="0 0 1024 1024" width="20" height="20">
-                <path d="M426.666667 682.666667v42.666666h170.666666v-42.666666h-170.666666z m-42.666667-85.333334h298.666667v128h42.666666V418.133333L605.866667 298.666667H298.666667v426.666666h42.666666v-128h42.666667z m260.266667-384L810.666667 379.733333V810.666667H213.333333V213.333333h430.933334zM341.333333 341.333333h85.333334v170.666667H341.333333V341.333333z" p-id="8311"></path>
-              </svg>
-            </div>
+            <button type="button" class="login-btn hidden" title="登录">
+              <svg width="16" height="16" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="m10 17 5-5-5-5"/><path d="M15 12H3"/></g></svg>
+              <span class="action-label">登录</span>
+            </button>
           </div>
         </div>
       </header>
 
-      <main class="main">
-        <div class="index-page hidden">
-          <div class="page-head">
-            <div class="page-head-text">
-              <h1 class="page-title">全部文件</h1>
-              <p class="page-meta"></p>
+      <div class="file-workspace">
+        <aside class="directory-sidebar" id="directory-sidebar" aria-label="文件目录">
+          <div class="directory-sidebar-head">
+            <div class="directory-sidebar-title"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="6" height="5" rx="1"/><rect x="15" y="10" width="6" height="5" rx="1"/><rect x="15" y="17" width="6" height="5" rx="1"/><path d="M6 8v10a2 2 0 0 0 2 2h7M6 12.5h9"/></g></svg><span>文件目录</span></div>
+            <button type="button" class="directory-drawer-close" id="directory-drawer-close" aria-label="关闭文件目录"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></g></svg></button>
+          </div>
+          <div class="directory-drawer-path"><span>当前位置</span><strong id="directory-drawer-current">全部文件</strong></div>
+          <nav class="directory-tree" id="directory-tree" aria-label="文件夹导航"><p class="directory-tree-message">正在读取目录…</p></nav>
+        </aside>
+        <button type="button" class="directory-backdrop" id="directory-backdrop" aria-label="关闭文件目录" tabindex="-1"></button>
+        <main class="main">
+          <h1 class="sr-only" id="page-heading">文件管理</h1>
+        <section class="page-head">
+          <nav class="breadcrumb" aria-label="当前位置"></nav>
+          <div class="hero-main">
+              <div class="page-actions">
+                <button type="button" class="directory-tree-open" id="directory-tree-open" aria-label="打开文件目录" aria-controls="directory-sidebar" aria-expanded="false"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="6" height="5" rx="1"/><rect x="15" y="10" width="6" height="5" rx="1"/><rect x="15" y="17" width="6" height="5" rx="1"/><path d="M6 8v10a2 2 0 0 0 2 2h7M6 12.5h9"/></g></svg><span>目录</span></button>
+              <div class="toolbox">
+                <a href="" class="control download hidden" title="下载文件" download="">
+                  <svg width="16" height="16" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></g></svg>
+                  <span class="action-label">打包下载</span>
+                </a>
+                <button type="button" class="control copy-download-link hidden" title="复制下载链接" aria-label="复制链接">
+                  <svg width="16" height="16" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path fill="none" d="M9 17H7A5 5 0 0 1 7 7h2"/><path fill="none" d="M15 7h2a5 5 0 1 1 0 10h-2"/><path fill="none" d="M8 12h8"/></svg>
+                  <span class="action-label">复制链接</span>
+                </button>
+                <button type="button" class="control move-file hidden" title="移动">
+                  <svg class="icon-move" width="16" height="16" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7.5V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-1.5"/><path d="M2 13h10"/><path d="m5 10-3 3 3 3"/></g></svg>
+                  <span class="action-label">移动</span>
+                </button>
+                <button type="button" class="control rename-file hidden" title="重命名">
+                  <svg width="16" height="16" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></g></svg>
+                  <span class="action-label">重命名</span>
+                </button>
+                <button type="button" class="control delete-file hidden" title="删除">
+                  <svg class="icon-delete" width="16" height="16" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M10 11v6"/><path d="M14 11v6"/></g></svg>
+                  <span class="action-label">删除</span>
+                </button>
+                <button type="button" class="control new-folder hidden" title="新建文件夹">
+                  <svg width="16" height="16" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/><path d="M12 10v6"/><path d="M9 13h6"/></g></svg>
+                  <span class="action-label">新建文件夹</span>
+                </button>
+                <button type="button" class="control new-file hidden" title="新建文件">
+                  <svg width="16" height="16" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M12 18v-6"/><path d="M9 15h6"/></g></svg>
+                  <span class="action-label">新建文件</span>
+                </button>
+                <div class="control upload-file primary-control hidden" title="上传文件 / 文件夹">
+                  <label for="file">
+                    <svg width="16" height="16" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/></g></svg>
+                    <span class="btn-label">上传文件</span>
+                  </label>
+                  <input type="file" id="file" title="上传文件 / 文件夹" name="file" multiple>
+                </div>
+                <button type="button" class="control save-btn primary-control hidden" title="保存文件">
+                  <svg viewBox="0 0 24 24" width="16" height="16"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z"/><path d="M17 21v-8H7v8"/><path d="M7 3v5h8"/></g></svg>
+                  <span class="action-label">保存</span>
+                </button>
+              </div>
             </div>
           </div>
-          <div class="uploaders-wrap hidden">
-            <table class="uploaders-table">
-              <thead>
-                <tr>
-                  <th class="cell-name" colspan="2">上传队列</th>
-                  <th class="cell-status">状态</th>
-                  <th class="cell-size">大小</th>
-                  <th class="cell-percent">进度</th>
-                  <th class="cell-speed">速度</th>
-                  <th class="cell-eta">剩余时间</th>
-                </tr>
-              </thead>
-            </table>
-          </div>
-          <div class="files-wrap">
-            <table class="paths-table">
-              <thead></thead>
-              <tbody></tbody>
-            </table>
-            <div class="file-grid"></div>
-          </div>
-          <div class="empty-folder hidden"></div>
+        </section>
+
+        <div class="index-page hidden">
+          <section class="browser" aria-label="文件列表">
+            <div class="toolbar">
+              <form class="searchbar search hidden" role="search">
+                <span class="icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></g></svg></span>
+                <input id="search" title="搜索当前目录及子目录" placeholder="搜索文件或文件夹" aria-label="搜索文件或文件夹" name="q" type="search" maxlength="128" autocomplete="off" tabindex="1">
+                <button type="button" class="search-clear hidden" aria-label="清除搜索" title="清除搜索"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 6 12 12"/><path d="m18 6-12 12"/></g></svg></button>
+                <input type="submit" hidden />
+              </form>
+              <div class="filters" role="group" aria-label="筛选当前列表">
+                <button type="button" class="filter active" data-filter="all" aria-pressed="true">全部 <span data-count="all">0</span></button>
+                <button type="button" class="filter" data-filter="dir" aria-pressed="false">文件夹 <span data-count="dir">0</span></button>
+                <button type="button" class="filter" data-filter="doc" aria-pressed="false">文档 <span data-count="doc">0</span></button>
+                <button type="button" class="filter" data-filter="other" aria-pressed="false">其他 <span data-count="other">0</span></button>
+              </div>
+              <div class="segmented" role="group" aria-label="文件展示方式" title="切换列表或网格视图（V）">
+                <button type="button" class="seg-btn" data-view="list" aria-pressed="true" title="列表视图"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r=".8"/><circle cx="3.5" cy="12" r=".8"/><circle cx="3.5" cy="18" r=".8"/></svg><span>列表</span></button>
+                <button type="button" class="seg-btn" data-view="grid" aria-pressed="false" title="网格视图"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>网格</span></button>
+              </div>
+            </div>
+            <div class="files-wrap">
+              <table class="paths-table">
+                <colgroup><col class="col-icon"><col class="col-name"><col class="col-mtime"><col class="col-size"><col class="col-actions"></colgroup>
+                <thead></thead>
+                <tbody></tbody>
+              </table>
+              <div class="file-grid"></div>
+            </div>
+            <div class="empty-folder hidden" role="status"></div>
+          </section>
         </div>
+
         <div class="editor-page hidden">
-          <div class="editor-head">
-            <h1 class="page-title">文件内容</h1>
-            <p class="page-meta"></p>
-          </div>
+          <div class="editor-loading hidden" id="editor-loading" role="status"></div>
+          <div class="editor-status hidden" id="editor-status" role="alert" aria-live="polite"></div>
           <div class="not-editable hidden"></div>
-          <textarea id="editor" class="editor hidden" aria-label="编辑器" cols="10"></textarea>
+          <textarea id="editor" class="editor hidden" aria-label="文件内容" cols="10"></textarea>
         </div>
-      </main>
+
+        <div class="bottom-bar hidden">
+          <div class="transfer-slot hidden">
+            <aside class="transfer-card uploaders-wrap hidden" id="transfer-panel" aria-label="上传任务">
+              <button class="transfer-summary" id="transfer-toggle" type="button" aria-expanded="false" aria-controls="transfer-detail">
+                <span class="transfer-icon"><svg width="17" height="17" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/></g></svg></span>
+                <span class="transfer-copy"><strong id="transfer-title">正在上传</strong><span id="transfer-subtitle"></span><span class="progress-track" id="summary-progress" role="progressbar" aria-label="当前文件上传进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span style="width:0%"></span></span></span>
+                <span class="transfer-percent" id="transfer-percent">0%</span><span class="transfer-chevron" aria-hidden="true">▾</span>
+              </button>
+              <div class="transfer-detail" id="transfer-detail" hidden>
+                <div class="transfer-tools"><span class="queue-note">按顺序上传，支持断点续传与失败重试</span><button type="button" class="clear-completed" id="clear-completed" disabled>清除已完成</button></div>
+                <table class="uploaders-table" aria-label="上传任务详情">
+                  <thead class="sr-only"><tr><th class="cell-name" colspan="2">文件</th><th class="cell-status">状态</th><th class="cell-size">大小</th><th class="cell-percent">进度</th><th class="cell-speed">速度</th><th class="cell-eta">剩余时间</th></tr></thead>
+                </table>
+              </div>
+            </aside>
+          </div>
+        </div>
+        </main>
+      </div>
     </div>
   </div>
 
+  <dialog class="item-dialog" id="item-dialog" aria-labelledby="item-dialog-title">
+    <form class="item-dialog-form" id="item-dialog-form" novalidate>
+      <div class="dialog-top">
+        <span class="dialog-symbol" id="item-dialog-icon"></span>
+        <button type="button" class="dialog-close" id="item-dialog-x" aria-label="关闭"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 6 12 12"/><path d="m18 6-12 12"/></g></svg></button>
+      </div>
+      <div class="dialog-heading">
+        <h2 id="item-dialog-title">新建文件夹</h2>
+        <p id="item-dialog-description">在当前目录中创建一个新的文件夹</p>
+      </div>
+      <div class="dialog-field" id="item-dialog-field">
+        <label for="item-dialog-input" id="item-dialog-label">文件夹名称</label>
+        <input id="item-dialog-input" type="text" maxlength="255" autocomplete="off" spellcheck="false" required>
+      </div>
+      <div class="directory-picker hidden" id="directory-picker">
+        <div class="directory-picker-toolbar">
+          <button type="button" class="directory-up" id="directory-parent" title="返回上级目录">← 上级</button>
+          <span class="directory-current" id="directory-current">/</span>
+        </div>
+        <p class="directory-selection" id="directory-selection">已选择：/</p>
+        <div class="directory-list" id="directory-list" aria-label="选择目标文件夹" aria-live="polite"></div>
+      </div>
+      <div class="dialog-error" id="item-dialog-error" role="alert" aria-live="polite"></div>
+      <div class="dialog-actions">
+        <button type="button" class="dialog-button dialog-cancel" id="item-dialog-cancel">取消</button>
+        <button type="submit" class="dialog-button dialog-submit" id="item-dialog-submit">创建</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="item-dialog delete-dialog" id="delete-dialog" aria-labelledby="delete-dialog-title">
+    <div class="item-dialog-form">
+      <div class="dialog-top"><span class="dialog-symbol danger"><span class="file-icon"><svg width="16" height="16" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M10 11v6"/><path d="M14 11v6"/></g></svg></span></span><button type="button" class="dialog-close" id="delete-dialog-x" aria-label="关闭"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 6 12 12"/><path d="m18 6-12 12"/></g></svg></button></div>
+      <div class="dialog-heading"><h2 id="delete-dialog-title">删除这个项目？</h2><p id="delete-description">此操作将永久删除该项目，且无法撤销。</p></div>
+      <strong class="delete-name" id="delete-name"></strong>
+      <div class="delete-path" id="delete-path"></div>
+      <div class="dialog-error" id="delete-error" role="alert" aria-live="polite"></div>
+      <div class="dialog-actions"><button type="button" class="dialog-button dialog-cancel" id="delete-dialog-cancel">取消</button><button type="button" class="dialog-button dialog-submit danger-button" id="delete-confirm">确认删除</button></div>
+    </div>
+  </dialog>
+
   <div class="drop-hint" aria-hidden="true">
     <div class="drop-hint-inner">
-      <svg viewBox="0 0 16 16" width="28" height="28"><path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5z"/><path d="M7.646 1.146a.5.5 0 0 1 .708 0l3 3a.5.5 0 0 1-.708.708L8.5 2.707V11.5a.5.5 0 0 1-1 0V2.707L5.354 4.854a.5.5 0 1 1-.708-.708l3-3z"/></svg>
+      <svg viewBox="0 0 24 24" width="28" height="28"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/></g></svg>
       <p>松开以上传到当前目录</p>
     </div>
   </div>
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden><span id="toast-message"></span><button type="button" id="toast-close" aria-label="关闭提示"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 6 12 12"/><path d="m18 6-12 12"/></g></svg></button></div>
 
   <template id="index-data">__INDEX_DATA__</template>
   <script src="__ASSETS_PREFIX__index.js"></script>
