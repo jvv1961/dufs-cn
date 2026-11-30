@@ -1432,7 +1432,7 @@ impl Server {
             .auth
             .read()
             .await
-            .generate_token(relative_path, &user)?;
+            .generate_download_token(relative_path, &user)?;
         res.headers_mut()
             .typed_insert(ContentType::from(mime_guess::mime::TEXT_PLAIN_UTF_8));
         res.headers_mut()

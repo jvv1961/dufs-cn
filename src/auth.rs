@@ -26,6 +26,9 @@ const DIGEST_AUTH_TIMEOUT: u32 = 60 * 60; // 1 hour
 /// the cap keeps a long-running server's memory use predictable.
 const MAX_NONCE_COUNTS: usize = 10_000;
 const TOKEN_EXPIRATION: u64 = 1000 * 60 * 60 * 24 * 3; // 3 days
+/// Download share links never expire. Browser login sessions still use
+/// `TOKEN_EXPIRATION`; only `tokengen` download links are permanent.
+const DOWNLOAD_TOKEN_EXPIRATION: u64 = u64::MAX;
 /// Upper bound on the depth of an auth rule path. The permission tree is built
 /// and traversed recursively, so an absurdly deep rule would otherwise risk a
 /// stack overflow (which aborts the process under `panic = "abort"`).
@@ -268,11 +271,26 @@ impl AccessControl {
     }
 
     pub fn generate_token(&self, path: &str, user: &str) -> Result<String> {
+        self.generate_token_with_expiration(path, user, TOKEN_EXPIRATION)
+    }
+
+    /// Create a signed download token that never expires. Used by the
+    /// `tokengen` endpoint so shared download links remain valid permanently.
+    pub fn generate_download_token(&self, path: &str, user: &str) -> Result<String> {
+        self.generate_token_with_expiration(path, user, DOWNLOAD_TOKEN_EXPIRATION)
+    }
+
+    fn generate_token_with_expiration(
+        &self,
+        path: &str,
+        user: &str,
+        expiration: u64,
+    ) -> Result<String> {
         let (pass, _) = self
             .users
             .get(user)
             .ok_or_else(|| anyhow!("Not found user '{user}'"))?;
-        let exp = (unix_now().as_millis() as u64).saturating_add(TOKEN_EXPIRATION);
+        let exp = (unix_now().as_millis() as u64).saturating_add(expiration);
         let message = format!("{path}:{exp}");
         let signing_key = derive_secret_key(user, pass);
         let sig = signing_key.sign(message.as_bytes()).to_bytes();

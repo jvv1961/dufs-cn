@@ -1177,7 +1177,7 @@ async function copyDownloadUrl(url) {
     const downloadUrl = await getDownloadUrl(url);
     try {
       await writeClipboard(downloadUrl);
-      showToast(DATA.user ? "已复制下载链接（有效期 3 天，请妥善保管）" : "已复制下载链接");
+      showToast(DATA.user ? "已复制下载链接（永久有效，请妥善保管）" : "已复制下载链接");
     } catch {
       prompt("浏览器未允许自动复制，请手动复制下载链接：", downloadUrl);
     }
