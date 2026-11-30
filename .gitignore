@@ -5,3 +5,4 @@
 /config/
 /output/
 /.playwright-cli/
+__pycache__/
