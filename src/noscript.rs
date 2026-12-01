@@ -18,7 +18,21 @@ pub fn detect_noscript(user_agent: &str) -> bool {
 pub fn generate_noscript_html(data: &IndexData) -> Result<String> {
     let mut html = String::new();
 
-    let title = format!("目录索引：{}", escape_str_pcdata(&data.href));
+    let site_name = data
+        .site_name
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("Dufs");
+    let title = if data.href == "/" {
+        escape_str_pcdata(site_name).to_string()
+    } else {
+        format!(
+            "{} - {}",
+            escape_str_pcdata(site_name),
+            escape_str_pcdata(&data.href)
+        )
+    };
 
     html.push_str("<!doctype html>\n<html lang=\"zh-CN\">\n");
     html.push_str("<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n");

@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>用户管理 - Dufs</title>
-  <link rel="icon" type="image/x-icon" href="__ASSETS_PREFIX__favicon.ico">
+  <title>用户管理 - __SITE_NAME__</title>
+  __FAVICON_LINK__
   <link rel="stylesheet" href="__ASSETS_PREFIX__index.css">
   <style>
     body{min-width:320px;background:#f6f7fb;color:var(--ink)}button,input{font:inherit}.admin-top{height:70px;display:flex;align-items:center;padding:0 34px;border-bottom:1px solid var(--line);background:rgba(255,255,255,.88);backdrop-filter:blur(16px);position:sticky;top:0;z-index:20}.admin-brand{display:flex;align-items:center;gap:10px;text-decoration:none}.admin-brand .rail-logo{width:33px;height:33px}.admin-brand .rail-title{font-size:22px;color:var(--ink)}.admin-nav{display:flex;align-items:center;gap:6px;margin-left:45px}.admin-nav a{padding:8px 13px;border-radius:9px;color:#888397;font-size:12px;text-decoration:none}.admin-nav a:hover{color:var(--accent);background:var(--accent-soft)}.admin-nav a.active{color:var(--accent);background:var(--accent-soft);font-weight:600}.admin-account{display:flex;align-items:center;gap:12px;margin-left:auto}.admin-user{display:flex;align-items:center;gap:8px;color:#6f6a7f;font-size:12px}.admin-avatar{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;color:var(--accent);background:var(--accent-soft);font-size:11px;font-weight:700;text-transform:uppercase}.admin-logout{width:34px;height:34px;padding:7px;border:0;border-radius:9px;color:#858094;background:transparent;cursor:pointer}.admin-logout:hover{color:var(--accent);background:var(--accent-soft)}.admin-logout svg{width:18px;height:18px;fill:currentColor}
@@ -197,7 +197,7 @@ body,button,input{font-family:var(--font-sans);letter-spacing:0}.admin-brand .ra
 </head>
 <body>
   <header class="admin-top">
-    <a class="admin-brand" href="__PATH_PREFIX__"><span class="rail-logo"><svg viewBox="0 0 16 16"><path d="M1 3.5A1.5 1.5 0 0 1 2.5 2h3.379a1.5 1.5 0 0 1 1.06.44l.708.707a1.5 1.5 0 0 0 1.06.44H13.5A1.5 1.5 0 0 1 15 5.085v6.415a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 1 11.5v-8z"/></svg></span><span class="rail-title">dufs<span class="brand-dot">.</span></span><span class="brand-badge">FILE SPACE</span></a>
+    <a class="admin-brand" href="__PATH_PREFIX__"><span class="rail-logo">__BRAND_ICON__</span><span class="rail-title">__SITE_BRAND__</span><span class="brand-badge">FILE SPACE</span></a>
     
     <div class="admin-account"><div class="account-wrap"><button type="button" class="account" id="account-button" aria-expanded="false" aria-haspopup="menu" aria-controls="account-menu"><span class="admin-avatar" id="top-avatar" aria-hidden="true">A</span><span id="top-username">管理员</span><span class="account-chevron" aria-hidden="true">&#9662;</span></button><div class="popover account-menu" id="account-menu" role="menu" hidden><div class="account-summary"><strong id="menu-display-name">管理员</strong><span>已登录当前文件空间</span></div><a class="menu-item" href="__PATH_PREFIX__" role="menuitem"><svg width="16" height="16" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9.5 12 3l9 6.5"/><path d="M5 10v10a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V10"/></g></svg><span>文件管理</span></a><button type="button" class="menu-item" id="logout" role="menuitem"><svg width="16" height="16" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></g></svg><span>退出登录</span></button></div></div></div>
   </header>

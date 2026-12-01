@@ -1205,11 +1205,41 @@ impl Server {
     }
 
     fn render_html(&self, html: &str) -> String {
-        html.replace(
-            "__ASSETS_PREFIX__",
-            &format!("{}{}", self.args.uri_prefix, self.assets_prefix),
-        )
-        .replace("__PATH_PREFIX__", &self.args.uri_prefix)
+        let site_name = self
+            .args
+            .site_name
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let brand = match site_name {
+            Some(name) => escape_str_pcdata(name).to_string(),
+            None => "dufs<span class=\"brand-dot\">.</span>".to_string(),
+        };
+        let title_name = site_name
+            .map(|name| escape_str_pcdata(name).to_string())
+            .unwrap_or_else(|| "Dufs".to_string());
+        let default_icon = "<svg viewBox=\"0 0 16 16\"><path d=\"M1 3.5A1.5 1.5 0 0 1 2.5 2h3.379a1.5 1.5 0 0 1 1.06.44l.708.707a1.5 1.5 0 0 0 1.06.44H13.5A1.5 1.5 0 0 1 15 5.085v6.415a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 1 11.5v-8z\"/></svg>";
+        let brand_icon = match &self.args.site_logo {
+            Some(logo) => format!(
+                "<img src=\"{}\" alt=\"\" style=\"width:100%;height:100%;object-fit:cover;border-radius:inherit\">",
+                escape_str_pcdata(logo)
+            ),
+            None => default_icon.to_string(),
+        };
+        let favicon = match &self.args.site_logo {
+            Some(logo) => format!("<link rel=\"icon\" href=\"{}\">", escape_str_pcdata(logo)),
+            None => "<link rel=\"icon\" type=\"image/x-icon\" href=\"__ASSETS_PREFIX__favicon.ico\">"
+                .to_string(),
+        };
+        html.replace("__FAVICON_LINK__", &favicon)
+            .replace("__SITE_BRAND__", &brand)
+            .replace("__SITE_NAME__", &title_name)
+            .replace("__BRAND_ICON__", &brand_icon)
+            .replace(
+                "__ASSETS_PREFIX__",
+                &format!("{}{}", self.args.uri_prefix, self.assets_prefix),
+            )
+            .replace("__PATH_PREFIX__", &self.args.uri_prefix)
     }
 
     async fn handle_internal(

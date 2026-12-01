@@ -202,11 +202,17 @@ async function ready() {
   document.querySelector(".file-workspace").classList.toggle("editor-mode", DATA.kind !== "Index");
 
   if (DATA.kind === "Index") {
-    document.title = `目录索引：${DATA.href} - ${(DATA.site_name || "").trim() || "Dufs"}`;
+    {
+      const siteName = (DATA.site_name || "").trim() || "Dufs";
+      document.title = DATA.href === "/" ? siteName : `${siteName} - ${DATA.href}`;
+    }
     document.querySelector(".index-page").classList.remove("hidden");
     await setupIndexPage();
   } else {
-    document.title = `${DATA.kind === "Edit" ? "编辑" : "查看"}：${DATA.href} - ${(DATA.site_name || "").trim() || "Dufs"}`;
+    {
+      const siteName = (DATA.site_name || "").trim() || "Dufs";
+      document.title = `${siteName} - ${DATA.kind === "Edit" ? "编辑" : "查看"} ${DATA.href}`;
+    }
     document.querySelector(".editor-page").classList.remove("hidden");
     await setupEditorPage();
   }
@@ -1636,7 +1642,10 @@ async function navigateDirectory(path, options = {}) {
     if (pushHistory) history.pushState({ dufsDirectory: true }, "", targetUrl);
     else history.replaceState({ dufsDirectory: true }, "", targetUrl);
 
-    document.title = `目录索引：${DATA.href} - ${(DATA.site_name || "").trim() || "Dufs"}`;
+    {
+      const siteName = (DATA.site_name || "").trim() || "Dufs";
+      document.title = DATA.href === "/" ? siteName : `${siteName} - ${DATA.href}`;
+    }
     addBreadcrumb(DATA.href, DATA.uri_prefix);
     updateAccessBadge();
     updateDirectoryControls();
