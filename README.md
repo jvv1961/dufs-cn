@@ -17,6 +17,22 @@
 - 上传下载体验优化：传输面板、断点续传提示、错误码与友好错误提示
 - Docker Compose 与原生 systemd 两种部署方式（见 [DEPLOYMENT.md](DEPLOYMENT.md)）
 
+### Docker 快速开始
+
+```bash
+# 方式一：docker run
+docker run -d --name dufs \
+  -p 5001:5000 \
+  -v /srv/dufs/data:/data \
+  -v /srv/dufs/config:/config \
+  jvv1961/dufs:latest /data -b 0.0.0.0 -p 5000 --config /config/config.yaml
+
+# 方式二：docker compose（推荐）
+docker compose up -d
+```
+
+`docker-compose.yml` 默认映射宿主机 `5001` 端口，数据在 `./data`，配置（`config.yaml`、`dufs-roles.json`、`dufs-owners.json`）在 `./config`。
+
 ---
 
 以下为上游项目原始 README / Original README from upstream:
