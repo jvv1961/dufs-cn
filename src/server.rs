@@ -153,7 +153,29 @@ impl Server {
             }
             None => (None, None),
         };
-        let auth = RwLock::new(args.auth.clone());
+        let auth = RwLock::new({
+            let mut auth = args.auth.clone();
+            // Share links are anonymous and permanent, so their signing key
+            // must survive restarts: persist a random key next to the YAML
+            // config, or derive a stable one from the CLI credentials.
+            match args.config_path.as_ref().and_then(|p| p.parent()) {
+                Some(dir) => match load_or_create_share_secret(&dir.join("dufs-share.key")) {
+                    Ok(secret) => auth.set_share_secret(secret),
+                    Err(err) => log::warn!("无法加载分享链接签名密钥，本次运行期间的链接重启后失效: {err}"),
+                },
+                None => {
+                    let mut hasher = Sha256::new();
+                    hasher.update(b"dufs-anon-share-key");
+                    let mut records = auth.user_records();
+                    records.sort();
+                    for (user, pass) in records {
+                        hasher.update(format!("{user}:{pass}").as_bytes());
+                    }
+                    auth.set_share_secret(hasher.finalize().into());
+                }
+            }
+            auth
+        });
         Ok(Self {
             args,
             running,
@@ -1610,18 +1632,17 @@ impl Server {
         head_only: bool,
         res: &mut Response,
     ) -> Result<()> {
-        let user = match user {
-            Some(user) => user,
-            None => {
-                self.auth_reject(res, false).await?;
-                return Ok(());
-            }
-        };
+        // Only signed-in users may mint share links, but the link itself is
+        // anonymous: it embeds no username and grants read-only access.
+        if user.is_none() {
+            self.auth_reject(res, false).await?;
+            return Ok(());
+        }
         let output = self
             .auth
             .read()
             .await
-            .generate_download_token(relative_path, &user)?;
+            .generate_anonymous_download_token(relative_path)?;
         res.headers_mut()
             .typed_insert(ContentType::from(mime_guess::mime::TEXT_PLAIN_UTF_8));
         res.headers_mut()
@@ -2009,7 +2030,7 @@ impl Server {
             let current = self.auth.read().await.clone();
             match manager.add_user(&current, &username, &password) {
                 Ok(updated) => {
-                    *self.auth.write().await = updated;
+                    self.replace_auth(&current, updated).await;
                     if let Err(err) = role_store.set(&username, &role) {
                         log::error!("Failed to persist role for '{username}': {err}");
                     }
@@ -2033,7 +2054,8 @@ impl Server {
             let _guard = self.user_mutation_lock.lock().await;
             match manager.set_anonymous(enabled) {
                 Ok(updated) => {
-                    *self.auth.write().await = updated;
+                    let current = self.auth.read().await.clone();
+                    self.replace_auth(&current, updated).await;
                     log::info!(
                         "Administrator '{current_user}' set anonymous access: enabled={enabled}"
                     );
@@ -2132,7 +2154,7 @@ impl Server {
                 let current = self.auth.read().await.clone();
                 match manager.reset_password(&current, &username, &password) {
                     Ok(updated) => {
-                        *self.auth.write().await = updated;
+                        self.replace_auth(&current, updated).await;
                         log::info!("Administrator '{current_user}' reset password for '{username}'");
                         reauth = username == current_user;
                     }
@@ -2167,7 +2189,7 @@ impl Server {
             let current = self.auth.read().await.clone();
             match manager.delete_user(&current, &username) {
                 Ok(updated) => {
-                    *self.auth.write().await = updated;
+                    self.replace_auth(&current, updated).await;
                     if let Some(role_store) = self.role_store.as_ref() {
                         let _ = role_store.remove(&username);
                     }
@@ -2187,6 +2209,13 @@ impl Server {
             StatusCode::METHOD_NOT_ALLOWED,
             serde_json::json!({"error": "不支持的请求方式"}),
         )
+    }
+
+    /// Replace the live access rules after a user mutation, carrying over the
+    /// share-signing key so existing anonymous download links stay valid.
+    async fn replace_auth(&self, current: &AccessControl, mut updated: AccessControl) {
+        updated.set_share_secret(current.share_secret());
+        *self.auth.write().await = updated;
     }
 
     fn session_token<'a>(&self, headers: &'a HeaderMap<HeaderValue>) -> Option<&'a str> {
@@ -2971,6 +3000,24 @@ fn extract_cache_headers(meta: &Metadata) -> Option<(ETag, LastModified)> {
     let etag = format!(r#""{timestamp}-{size}""#).parse::<ETag>().ok()?;
     let last_modified = LastModified::from(mtime);
     Some((etag, last_modified))
+}
+
+/// Load the persisted anonymous share-signing key, creating it on first run.
+/// The file holds 64 hex chars and is readable only by the owner.
+fn load_or_create_share_secret(path: &Path) -> Result<[u8; 32]> {
+    if let Ok(text) = std::fs::read_to_string(path) {
+        let bytes = hex::decode(text.trim())?;
+        return <[u8; 32]>::try_from(bytes.as_slice())
+            .map_err(|_| anyhow!("分享链接签名密钥长度不正确"));
+    }
+    let secret = crate::auth::random_share_secret();
+    std::fs::write(path, hex::encode(secret))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600));
+    }
+    Ok(secret)
 }
 
 fn status_not_found(res: &mut Response) {

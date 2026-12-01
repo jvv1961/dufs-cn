@@ -29,6 +29,10 @@ const TOKEN_EXPIRATION: u64 = 1000 * 60 * 60 * 24 * 3; // 3 days
 /// Download share links never expire. Browser login sessions still use
 /// `TOKEN_EXPIRATION`; only `tokengen` download links are permanent.
 const DOWNLOAD_TOKEN_EXPIRATION: u64 = u64::MAX;
+/// Marker stored in the user field of an anonymous share token. The leading
+/// NUL cannot appear in a configured username, so markers and accounts never
+/// collide.
+const ANON_TOKEN_MARKER: &str = "\0dufs-anon-share";
 /// Upper bound on the depth of an auth rule path. The permission tree is built
 /// and traversed recursively, so an absurdly deep rule would otherwise risk a
 /// stack overflow (which aborts the process under `panic = "abort"`).
@@ -49,7 +53,7 @@ lazy_static! {
         Mutex::new(HashMap::new());
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Clone)]
 pub struct AccessControl {
     empty: bool,
     use_hashed_password: bool,
@@ -60,6 +64,37 @@ pub struct AccessControl {
     /// turn every read-only member into an "admin".
     own_root_perms: IndexMap<String, AccessPerm>,
     anonymous: Option<AccessPaths>,
+    /// Server-level key that signs anonymous share tokens. Share links must
+    /// not embed a username, so they cannot reuse the per-user password-derived
+    /// keys; the server keeps one secret instead (persisted next to the YAML
+    /// config when available) and it is inherited across user mutations.
+    share_secret: [u8; 32],
+}
+
+// The share secret is a signing key: never print it, and never let it take
+// part in structural equality (two controls with identical rules are
+// equivalent even when their random secrets differ).
+impl std::fmt::Debug for AccessControl {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AccessControl")
+            .field("empty", &self.empty)
+            .field("use_hashed_password", &self.use_hashed_password)
+            .field("users", &self.users)
+            .field("own_root_perms", &self.own_root_perms)
+            .field("anonymous", &self.anonymous)
+            .field("share_secret", &"[redacted]")
+            .finish()
+    }
+}
+
+impl PartialEq for AccessControl {
+    fn eq(&self, other: &Self) -> bool {
+        self.empty == other.empty
+            && self.use_hashed_password == other.use_hashed_password
+            && self.users == other.users
+            && self.own_root_perms == other.own_root_perms
+            && self.anonymous == other.anonymous
+    }
 }
 
 impl Default for AccessControl {
@@ -70,6 +105,7 @@ impl Default for AccessControl {
             users: IndexMap::new(),
             own_root_perms: IndexMap::new(),
             anonymous: Some(AccessPaths::new(AccessPerm::ReadWrite)),
+            share_secret: random_share_secret(),
         }
     }
 }
@@ -135,6 +171,7 @@ impl AccessControl {
             users,
             own_root_perms,
             anonymous,
+            share_secret: random_share_secret(),
         })
     }
 
@@ -211,6 +248,9 @@ impl AccessControl {
         root: &Path,
     ) -> Option<(String, Option<AccessPaths>)> {
         let (user, ap) = self.verify_token(token, "\0dufs-browser-session").ok()?;
+        // Session tokens always carry a user's path rules; the anonymous
+        // variant only exists for share tokens and never reaches this scope.
+        let ap = ap?;
         // A valid identity must remain distinguishable from an invalid session
         // when this particular path is read-only. Otherwise the server turns a
         // 403 permission failure into a misleading 401 login challenge.
@@ -250,12 +290,13 @@ impl AccessControl {
         if method == Method::GET {
             if let Some(token) = token {
                 if let Ok((user, ap)) = self.verify_token(token, path) {
-                    return (
-                        Some(user),
-                        ap.guard(path, method, Some(root)).await,
-                        true,
-                        false,
-                    );
+                    let (user, ap) = match ap {
+                        Some(ap) => (Some(user), ap.clone()),
+                        // Anonymous share token: read-only access to the bound
+                        // path without exposing any account identity.
+                        None => (None, AccessPaths::new(AccessPerm::ReadOnly)),
+                    };
+                    return (user, ap.guard(path, method, Some(root)).await, true, false);
                 }
             }
         }
@@ -309,10 +350,31 @@ impl AccessControl {
         self.generate_token_with_expiration(path, user, TOKEN_EXPIRATION)
     }
 
-    /// Create a signed download token that never expires. Used by the
-    /// `tokengen` endpoint so shared download links remain valid permanently.
-    pub fn generate_download_token(&self, path: &str, user: &str) -> Result<String> {
-        self.generate_token_with_expiration(path, user, DOWNLOAD_TOKEN_EXPIRATION)
+    /// The share signing key. Mutations that rebuild the access rules must
+    /// carry it over, otherwise existing share links would be invalidated.
+    pub fn share_secret(&self) -> [u8; 32] {
+        self.share_secret
+    }
+
+    pub fn set_share_secret(&mut self, secret: [u8; 32]) {
+        self.share_secret = secret;
+    }
+
+    /// Create a signed, permanent, anonymous download token. The token is
+    /// bound to `path` only and embeds no username: anyone holding the link
+    /// gets read-only access to that path without an account identity.
+    pub fn generate_anonymous_download_token(&self, path: &str) -> Result<String> {
+        let exp = (unix_now().as_millis() as u64).saturating_add(DOWNLOAD_TOKEN_EXPIRATION);
+        let message = format!("{path}:{exp}");
+        let signing_key = SigningKey::from_bytes(&self.share_secret);
+        let sig = signing_key.sign(message.as_bytes()).to_bytes();
+
+        let mut raw = Vec::with_capacity(64 + 8 + ANON_TOKEN_MARKER.len());
+        raw.extend_from_slice(&sig);
+        raw.extend_from_slice(&exp.to_be_bytes());
+        raw.extend_from_slice(ANON_TOKEN_MARKER.as_bytes());
+
+        Ok(hex::encode(raw))
     }
 
     fn generate_token_with_expiration(
@@ -338,7 +400,14 @@ impl AccessControl {
         Ok(hex::encode(raw))
     }
 
-    fn verify_token<'a>(&'a self, token: &str, path: &str) -> Result<(String, &'a AccessPaths)> {
+    /// Verify a signed token against `path`. Returns the account name and its
+    /// path rules for user tokens; anonymous share tokens return an empty name
+    /// and `None` rules, which the caller maps to read-only access.
+    fn verify_token<'a>(
+        &'a self,
+        token: &str,
+        path: &str,
+    ) -> Result<(String, Option<&'a AccessPaths>)> {
         let raw = hex::decode(token)?;
 
         if raw.len() < 72 {
@@ -354,17 +423,22 @@ impl AccessControl {
             bail!("Token expired");
         }
 
+        let sig = Signature::from_bytes(&<[u8; 64]>::try_from(sig_bytes)?);
+        let message = format!("{path}:{exp}");
+
         let user = std::str::from_utf8(user_bytes)?;
+        if user == ANON_TOKEN_MARKER {
+            SigningKey::from_bytes(&self.share_secret).verify(message.as_bytes(), &sig)?;
+            return Ok((String::new(), None));
+        }
+
         let (pass, ap) = self
             .users
             .get(user)
             .ok_or_else(|| anyhow!("Not found user '{user}'"))?;
 
-        let sig = Signature::from_bytes(&<[u8; 64]>::try_from(sig_bytes)?);
-
-        let message = format!("{path}:{exp}");
         derive_secret_key(user, pass).verify(message.as_bytes(), &sig)?;
-        Ok((user.to_string(), ap))
+        Ok((user.to_string(), Some(ap)))
     }
 }
 
@@ -935,6 +1009,15 @@ fn derive_secret_key(user: &str, pass: &str) -> SigningKey {
     hasher.update(format!("{user}:{pass}").as_bytes());
     let hash = hasher.finalize();
     SigningKey::from_bytes(&hash.into())
+}
+
+/// Generate a fresh random share-signing key. The server overrides this with
+/// a persisted key (or a credential-derived one) so links survive restarts.
+pub(crate) fn random_share_secret() -> [u8; 32] {
+    let mut secret = [0u8; 32];
+    secret[..16].copy_from_slice(Uuid::new_v4().as_bytes());
+    secret[16..].copy_from_slice(Uuid::new_v4().as_bytes());
+    secret
 }
 
 /// Layout of a digest nonce: 8 hex digits of time, 16 hex digits of randomness
