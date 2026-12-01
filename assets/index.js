@@ -7,6 +7,7 @@
  * @property {boolean} allow_upload
  * @property {boolean} allow_delete
  * @property {boolean} readonly_descendant
+ * @property {string} [owner]
  */
 
 /**
@@ -21,6 +22,7 @@
  * @property {boolean} allow_archive
  * @property {boolean} auth
  * @property {string} user
+ * @property {boolean} admin
  * @property {boolean} dir_exists
  * @property {string} editable
  */
@@ -155,6 +157,28 @@ if (document.readyState === "loading") {
   queueMicrotask(initialize);
 }
 
+function applyBranding() {
+  const name = (DATA.site_name || "").trim();
+  const logo = (DATA.site_logo || "").trim();
+  if (name) {
+    const $title = document.querySelector(".head-brand .rail-title");
+    if ($title) $title.textContent = name;
+    const $brand = document.querySelector(".head-brand");
+    if ($brand) $brand.setAttribute("aria-label", `${name} 首页`);
+    const $caption = document.querySelector(".head-brand .brand-caption");
+    if ($caption) $caption.classList.add("hidden");
+  }
+  if (logo) {
+    const $logo = document.querySelector(".head-brand .rail-logo");
+    if ($logo) {
+      const img = document.createElement("img");
+      img.src = logo;
+      img.alt = name || "站点 logo";
+      $logo.replaceChildren(img);
+    }
+  }
+}
+
 async function ready() {
   $pathsTable = document.querySelector(".paths-table");
   $pathsTableHead = document.querySelector(".paths-table thead");
@@ -168,6 +192,7 @@ async function ready() {
 
   window.addEventListener('beforeunload', beforeUnloadHandler);
 
+  applyBranding();
   setupMenus();
   setupRowActionMenus();
   setupItemDialog();
@@ -177,11 +202,11 @@ async function ready() {
   document.querySelector(".file-workspace").classList.toggle("editor-mode", DATA.kind !== "Index");
 
   if (DATA.kind === "Index") {
-    document.title = `目录索引：${DATA.href} - Dufs`;
+    document.title = `目录索引：${DATA.href} - ${(DATA.site_name || "").trim() || "Dufs"}`;
     document.querySelector(".index-page").classList.remove("hidden");
     await setupIndexPage();
   } else {
-    document.title = `${DATA.kind === "Edit" ? "编辑" : "查看"}：${DATA.href} - Dufs`;
+    document.title = `${DATA.kind === "Edit" ? "编辑" : "查看"}：${DATA.href} - ${(DATA.site_name || "").trim() || "Dufs"}`;
     document.querySelector(".editor-page").classList.remove("hidden");
     await setupEditorPage();
   }
@@ -586,43 +611,13 @@ function addBreadcrumb(href, uri_prefix, expanded = false) {
 }
 
 function setupViewToggle() {
-  const $seg = document.querySelector(".segmented");
-  if (!$seg) return;
-  $seg.classList.remove("hidden");
-  let view = "list";
-  try { view = localStorage.getItem("dufs-view") || "list"; } catch (e) {}
-  if (view !== "grid") view = "list";
-  const apply = next => {
-    currentView = next === "grid" ? "grid" : "list";
-    document.body.classList.toggle("view-grid", currentView === "grid");
-    document.body.classList.toggle("view-list", currentView === "list");
-    $seg.querySelectorAll(".seg-btn").forEach(btn => {
-      const active = btn.dataset.view === currentView;
-      btn.classList.toggle("active", active);
-      btn.setAttribute("aria-pressed", String(active));
-    });
-    try { localStorage.setItem("dufs-view", currentView); } catch (e) {}
-    renderPathsTableBody();
-    applyCategoryFilter(currentFilter);
-  };
-  $seg.querySelectorAll(".seg-btn").forEach(btn => {
-    btn.addEventListener("click", () => apply(btn.dataset.view));
-  });
-  apply(view);
+  // 固定为列表视图，界面不再提供列表/网格切换。
+  currentView = "list";
+  document.body.classList.add("view-list");
 }
 
 function setupKeyboard() {
   document.addEventListener("keydown", e => {
-    if (e.key.toLowerCase() === "v" && !e.ctrlKey && !e.metaKey && !e.altKey) {
-      const tag = (e.target && e.target.tagName) || "";
-      if (!["INPUT", "TEXTAREA", "SELECT"].includes(tag) && !e.target?.isContentEditable && DATA.kind === "Index") {
-        e.preventDefault();
-        const next = currentView === "grid" ? "list" : "grid";
-        document.querySelector(`.seg-btn[data-view="${next}"]`)?.click();
-        showToast(next === "grid" ? "已切换为网格视图" : "已切换为列表视图");
-      }
-      return;
-    }
     if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
     const tag = (e.target && e.target.tagName) || "";
     if (tag === "INPUT" || tag === "TEXTAREA") return;
@@ -991,7 +986,17 @@ function disabledAction(icon, title, action) {
  * @param {PathItem} file
  */
 function deniedReason(file) {
+  if (!ownsItem(file)) return "只能操作自己上传/新建的内容";
   return file.readonly_descendant ? "目录包含只读内容" : "条目为只读";
+}
+
+/**
+ * 普通用户只能删除、移动、重命名自己上传/新建的内容；管理员不受限。
+ * @param {PathItem} file
+ */
+function ownsItem(file) {
+  if (!DATA.auth || !DATA.user || DATA.admin) return true;
+  return Boolean(file.owner) && file.owner === DATA.user;
 }
 
 /**
@@ -1015,12 +1020,14 @@ function buildActions(file, index, showMove, showDelete, withIds) {
   if (isDir) {
     if (DATA.allow_archive) {
       actionDownload = `<div class="action-btn" data-action="download"><a class="dlwt" href="${url}?zip" title="下载文件夹（ZIP 压缩包）" aria-label="打包下载 ${encodedName}" download>${ICONS.download}</a></div>`;
+      actionCopyLink = `<button type="button" class="action-btn copy-link" data-action="copy" onclick="copyDownloadLink(${index})" title="复制下载链接（ZIP 压缩包）" aria-label="复制 ${encodedName} 的下载链接">${ICONS.link}</button>`;
     }
   } else {
     actionDownload = `<div class="action-btn" data-action="download"><a class="dlwt" href="${url}" title="下载文件" aria-label="下载 ${encodedName}" download>${ICONS.download}</a></div>`;
     actionCopyLink = `<button type="button" class="action-btn copy-link" data-action="copy" onclick="copyDownloadLink(${index})" title="复制下载链接" aria-label="复制 ${encodedName} 的下载链接">${ICONS.link}</button>`;
   }
-  const canMove = file.allow_upload && file.allow_delete;
+  const owned = ownsItem(file);
+  const canMove = file.allow_upload && file.allow_delete && owned;
   if (showMove) {
     actionMove = canMove
       ? `<button type="button" onclick="movePath(${index})" class="action-btn" data-action="move"${withIds ? ` id="moveBtn${index}"` : ""} title="移动" aria-label="移动 ${encodedName}">${ICONS.move}</button>`
@@ -1030,7 +1037,7 @@ function buildActions(file, index, showMove, showDelete, withIds) {
       : disabledAction(ICONS.rename, `无法重命名：${deniedReason(file)}`, "rename");
   }
   if (showDelete) {
-    actionDelete = file.allow_delete
+    actionDelete = file.allow_delete && owned
       ? `<button type="button" onclick="deletePath(${index})" class="action-btn delete-action" data-action="delete"${withIds ? ` id="deleteBtn${index}"` : ""} title="删除" aria-label="删除 ${encodedName}">${ICONS.delete}</button>`
       : disabledAction(ICONS.delete, `无法删除：${deniedReason(file)}`, "delete");
   }
@@ -1122,7 +1129,7 @@ function showAuthenticatedUser(user) {
   document.querySelector(".account-wrap").classList.remove("hidden");
   document.querySelector(".account-display-name").textContent = user;
   document.getElementById("user-avatar").textContent = user.trim().charAt(0).toUpperCase() || "U";
-  document.querySelector(".admin-users").classList.remove("hidden");
+  if (DATA.admin) document.querySelector(".admin-entry").classList.remove("hidden");
   if (!$logoutBtn.dataset.bound) {
     $logoutBtn.addEventListener("click", logout);
     $logoutBtn.dataset.bound = "true";
@@ -1188,8 +1195,10 @@ async function copyDownloadUrl(url) {
 
 function copyDownloadLink(index) {
   const file = DATA.paths[index];
-  if (!file || file.path_type.endsWith("Dir")) return;
-  copyDownloadUrl(newUrl(file.name));
+  if (!file) return;
+  const isDir = file.path_type.endsWith("Dir");
+  if (isDir && !DATA.allow_archive) return;
+  copyDownloadUrl(newUrl(file.name) + (isDir ? "?zip" : ""));
 }
 
 let downloadWithTokenBound = false;
@@ -1627,7 +1636,7 @@ async function navigateDirectory(path, options = {}) {
     if (pushHistory) history.pushState({ dufsDirectory: true }, "", targetUrl);
     else history.replaceState({ dufsDirectory: true }, "", targetUrl);
 
-    document.title = `目录索引：${DATA.href} - Dufs`;
+    document.title = `目录索引：${DATA.href} - ${(DATA.site_name || "").trim() || "Dufs"}`;
     addBreadcrumb(DATA.href, DATA.uri_prefix);
     updateAccessBadge();
     updateDirectoryControls();
@@ -2429,6 +2438,10 @@ const FILE_TYPE_EXTS = {
   word: [".doc", ".docx", ".rtf", ".odt"],
   excel: [".xls", ".xlsx", ".csv", ".ods"],
   ppt: [".ppt", ".pptx", ".odp"],
+  app: [".exe", ".msi", ".msix", ".dmg", ".pkg", ".apk", ".ipa", ".deb", ".rpm", ".appimage", ".snap", ".flatpak"],
+  disk: [".iso", ".img", ".vmdk", ".vhd", ".vhdx", ".qcow2"],
+  ebook: [".epub", ".mobi", ".azw", ".azw3", ".fb2", ".cbz", ".cbr"],
+  font: [".ttf", ".otf", ".woff", ".woff2", ".eot", ".fon"],
   text: [".txt", ".md", ".markdown", ".log", ".ini", ".cfg", ".conf"],
 };
 
@@ -2443,6 +2456,10 @@ const FILE_TYPE_ICONS = {
   excel: `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M8 12h8v6H8zM8 15h8M12 12v6"/></svg>`,
   ppt: `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M8 17v-5h2a1.5 1.5 0 0 1 0 3H8M14 12v5M14 17h3"/></svg>`,
   text: `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M8 12h8M8 15h8M8 18h5"/></svg>`,
+  app: `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/><path d="M12 12v4"/><path d="m10 14.5 2 2 2-2"/></svg>`,
+  disk: `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg>`,
+  ebook: `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19V5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2Z"/><path d="M4 19a2 2 0 0 0 2 2h13"/></svg>`,
+  font: `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 19 5.5-14h1L17 19"/><path d="M7.3 13.5h7.4"/></svg>`,
 };
 
 function getFileIconType(name) {

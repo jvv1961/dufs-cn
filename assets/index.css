@@ -129,6 +129,13 @@ svg {
   border-radius: 10px;
   background: var(--accent);
   box-shadow: 0 5px 12px rgba(46, 99, 216, .18);
+  overflow: hidden;
+}
+
+.rail-logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 
 .rail-logo svg {
@@ -975,6 +982,7 @@ svg {
 }
 
 .paths-table th.cell-actions {
+  padding-right: 24px;
   text-align: right;
 }
 
@@ -983,7 +991,7 @@ svg {
   align-items: center;
   gap: 5px;
   padding: 4px 5px;
-  margin: -4px -5px;
+  margin: -4px 0;
   border-radius: 5px;
   color: inherit;
   text-decoration: none;
@@ -1075,7 +1083,7 @@ svg {
 }
 
 .cell-actions {
-  padding-right: 12px;
+  padding-right: 24px;
   padding-left: 10px;
   text-align: right;
   white-space: nowrap;
@@ -1212,6 +1220,26 @@ svg {
 .file-icon.fi-text {
   color: #728198;
   background: #eff2f6;
+}
+
+.file-icon.fi-app {
+  color: #7a5fc0;
+  background: #f2edfb;
+}
+
+.file-icon.fi-disk {
+  color: #4d7f8f;
+  background: #eaf3f5;
+}
+
+.file-icon.fi-ebook {
+  color: #6d8a3a;
+  background: #f1f6ea;
+}
+
+.file-icon.fi-font {
+  color: #8a6f55;
+  background: #f5f1ea;
 }
 
 .file-grid {
@@ -3801,7 +3829,11 @@ body.view-grid .file-grid {
   }
   
   .paths-table th.cell-actions, .paths-table td.cell-actions {
-    padding-right: 28px;
+    padding-right: 36px;
+  }
+
+  .paths-table th.cell-actions {
+    padding-right: 44px;
   }
   
   .file-footer {
@@ -4191,6 +4223,26 @@ body {
 .file-icon.fi-ppt {
   color: #bd6e5e;
   background: #fbf0ed;
+}
+
+.file-icon.fi-app {
+  color: #7d68b8;
+  background: #f3effa;
+}
+
+.file-icon.fi-disk {
+  color: #5b8492;
+  background: #eef4f6;
+}
+
+.file-icon.fi-ebook {
+  color: #748a4d;
+  background: #f3f6ec;
+}
+
+.file-icon.fi-font {
+  color: #8d7a63;
+  background: #f6f2ec;
 }
 
 .file-footer {
@@ -5085,3 +5137,35 @@ button, input {
   .filters { grid-column: 1 / -1; grid-row: 2; justify-content: space-between; }
   .filter { padding-inline: 7px; }
 }
+
+/* Ultra-wide: cap content width so the name column does not stretch excessively */
+@media (min-width: 1800px) {
+  .file-workspace:not(.editor-mode) .main {
+    max-width: 1720px;
+    margin-right: auto;
+    margin-left: auto;
+  }
+}
+.popover .admin-entry {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 36px;
+  padding: 7px 9px;
+  border-radius: 7px;
+  color: #44546d;
+  font-size: 12px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.popover .admin-entry:hover {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.popover .admin-entry.hidden {
+  display: none;
+}
+

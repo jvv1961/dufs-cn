@@ -108,6 +108,8 @@ pub struct Server {
     login_attempts: StdMutex<HashMap<String, (u32, u64)>>,
     auth: RwLock<AccessControl>,
     user_manager: Option<UserManager>,
+    role_store: Option<crate::ownership::RoleStore>,
+    owner_store: Option<crate::ownership::OwnerStore>,
     user_mutation_lock: Mutex<()>,
 }
 
@@ -139,6 +141,18 @@ impl Server {
             None => Cow::Borrowed(INDEX_HTML),
         };
         let user_manager = UserManager::new(&args);
+        let (role_store, owner_store) = match args.config_path.as_ref().and_then(|p| p.parent()) {
+            Some(dir) => {
+                let roles = crate::ownership::RoleStore::new(dir.join("dufs-roles.json"))
+                    .map_err(|err| log::warn!("无法加载角色配置: {err}"))
+                    .ok();
+                let owners = crate::ownership::OwnerStore::new(dir.join("dufs-owners.json"))
+                    .map_err(|err| log::warn!("无法加载所有者配置: {err}"))
+                    .ok();
+                (roles, owners)
+            }
+            None => (None, None),
+        };
         let auth = RwLock::new(args.auth.clone());
         Ok(Self {
             args,
@@ -149,6 +163,8 @@ impl Server {
             login_attempts: StdMutex::new(HashMap::new()),
             auth,
             user_manager,
+            role_store,
+            owner_store,
             user_mutation_lock: Mutex::new(()),
         })
     }
@@ -303,6 +319,13 @@ impl Server {
             (x, Some(y)) => (x, y),
         };
 
+        // 普通用户可上传/新建，但删除、移动、覆盖仅限自己的内容；分享令牌
+        // 不代表登录会话，不享有任何所有权。
+        let session_admin = match user.as_deref() {
+            Some(name) if !via_token => self.is_admin_user(name).await,
+            _ => false,
+        };
+
         if detect_noscript(&user_agent) {
             query_params.insert("noscript".to_string(), String::new());
         }
@@ -336,12 +359,27 @@ impl Server {
         let head_only = method == Method::HEAD || method == Method::OPTIONS;
 
         if relative_path == ADMIN_PATH && (method == Method::GET || method == Method::HEAD) {
+            let is_admin = match user.as_deref() {
+                Some(name) if !via_token => self.is_admin_user(name).await,
+                _ => false,
+            };
             if user.is_none() || via_token {
                 let next = urlencoding::encode(&request_target);
                 let location = format!("{}{}?next={next}", self.args.uri_prefix, LOGIN_PATH);
                 *res.status_mut() = StatusCode::SEE_OTHER;
                 res.headers_mut()
                     .insert(LOCATION, HeaderValue::from_str(&location)?);
+                res.headers_mut()
+                    .insert("cache-control", HeaderValue::from_static("no-store"));
+                return Ok(res);
+            }
+            if !is_admin {
+                // 普通用户登录后访问用户管理：回到文件首页
+                *res.status_mut() = StatusCode::SEE_OTHER;
+                res.headers_mut().insert(
+                    LOCATION,
+                    HeaderValue::from_str(self.args.uri_prefix.as_str())?,
+                );
                 res.headers_mut()
                     .insert("cache-control", HeaderValue::from_static("no-store"));
                 return Ok(res);
@@ -369,6 +407,18 @@ impl Server {
                 *res.status_mut() = StatusCode::UNAUTHORIZED;
                 *res.body_mut() = body_full(r#"{"error":"需要管理员登录"}"#);
                 return Ok(res);
+            }
+            {
+                let is_admin = self.is_admin_user(user.as_deref().unwrap_or_default()).await;
+                if !is_admin {
+                    *res.status_mut() = StatusCode::FORBIDDEN;
+                    res.headers_mut().insert(
+                        CONTENT_TYPE,
+                        HeaderValue::from_static("application/json; charset=utf-8"),
+                    );
+                    *res.body_mut() = body_full(r#"{"error":"需要管理员权限"}"#);
+                    return Ok(res);
+                }
             }
             self.handle_admin_users(
                 req,
@@ -454,6 +504,7 @@ impl Server {
                                 &query_params,
                                 head_only,
                                 user,
+                                via_token,
                                 access_paths,
                                 &mut res,
                             )
@@ -465,6 +516,7 @@ impl Server {
                                 headers,
                                 head_only,
                                 user,
+                                via_token,
                                 access_paths,
                                 &mut res,
                             )
@@ -477,6 +529,7 @@ impl Server {
                             headers,
                             head_only,
                             user,
+                            via_token,
                             access_paths,
                             &mut res,
                         )
@@ -494,6 +547,7 @@ impl Server {
                             &query_params,
                             head_only,
                             user,
+                            via_token,
                             access_paths,
                             &mut res,
                         )
@@ -505,6 +559,7 @@ impl Server {
                             &query_params,
                             head_only,
                             user,
+                            via_token,
                             access_paths,
                             &mut res,
                         )
@@ -520,6 +575,7 @@ impl Server {
                             DataKind::Edit,
                             head_only,
                             user,
+                            via_token,
                             &access_paths,
                             &mut res,
                         )
@@ -530,6 +586,7 @@ impl Server {
                             DataKind::View,
                             head_only,
                             user,
+                            via_token,
                             &access_paths,
                             &mut res,
                         )
@@ -554,6 +611,7 @@ impl Server {
                         &query_params,
                         head_only,
                         user,
+                        via_token,
                         access_paths,
                         &mut res,
                     )
@@ -573,8 +631,13 @@ impl Server {
                     DufsErrorCode::UploadDisabled.respond(&mut res);
                 } else if !allow_delete && size > 0 {
                     DufsErrorCode::DeleteDisabled.respond(&mut res);
+                } else if !is_miss && !session_admin && !self.owns_path(&user, path, false).await {
+                    respond_ownership_denied(&mut res);
                 } else {
                     self.handle_upload(path, None, size, req, &mut res).await?;
+                    if res.status().is_success() {
+                        self.record_owner(&user, path, false).await;
+                    }
                 }
             }
             Method::PATCH => {
@@ -597,8 +660,15 @@ impl Server {
                                 DufsErrorCode::DeleteDisabled.respond(&mut res);
                                 return Ok(res);
                             }
+                            if !session_admin && !self.owns_path(&user, path, false).await {
+                                respond_ownership_denied(&mut res);
+                                return Ok(res);
+                            }
                             self.handle_upload(path, Some(offset), size, req, &mut res)
                                 .await?;
+                            if res.status().is_success() {
+                                self.record_owner(&user, path, false).await;
+                            }
                         }
                         None => {
                             DufsErrorCode::MissingUploadOffset.respond(&mut res);
@@ -612,8 +682,13 @@ impl Server {
                 } else if !is_miss {
                     if is_dir && Self::has_restricted_descendant(&access_paths) {
                         DufsErrorCode::ReadonlyDescendant.respond(&mut res);
+                    } else if !session_admin && !self.owns_path(&user, path, is_dir).await {
+                        respond_ownership_denied(&mut res);
                     } else {
-                        self.handle_delete(path, is_dir, &mut res).await?
+                        self.handle_delete(path, is_dir, &mut res).await?;
+                        if res.status().is_success() {
+                            self.remove_owner(path, is_dir).await;
+                        }
                     }
                 } else {
                     status_not_found(&mut res);
@@ -651,6 +726,9 @@ impl Server {
                         DufsErrorCode::AlreadyExists.respond(&mut res);
                     } else {
                         self.handle_mkcol(path, &mut res).await?;
+                        if res.status().is_success() {
+                            self.record_owner(&user, path, true).await;
+                        }
                     }
                 }
                 "COPY" => {
@@ -671,8 +749,16 @@ impl Server {
                         status_not_found(&mut res);
                     } else if is_dir && Self::has_restricted_descendant(&access_paths) {
                         DufsErrorCode::ReadonlyDescendant.respond(&mut res);
+                    } else if !session_admin && !self.owns_path(&user, path, is_dir).await {
+                        respond_ownership_denied(&mut res);
                     } else {
-                        self.handle_move(path, &req, &mut res).await?
+                        let dest_before = self.extract_dest(&req, &mut res).await;
+                        if let Some(dest) = dest_before {
+                            self.handle_move(path, &req, &mut res).await?;
+                            if res.status().is_success() {
+                                self.transfer_owner(path, &dest, is_dir).await;
+                            }
+                        }
                     }
                 }
                 "LOCK" => {
@@ -769,6 +855,66 @@ impl Server {
         Ok(())
     }
 
+    /// Normalized ownership key for `path`: leading `/`, trailing `/` for
+    /// directories, relative to the served root.
+    fn owner_key(&self, path: &Path, is_dir: bool) -> Option<String> {
+        let rel = normalize_path(path.strip_prefix(&self.args.serve_path).ok()?);
+        let key = format!("/{rel}");
+        Some(if is_dir && !key.ends_with('/') {
+            format!("{key}/")
+        } else {
+            key
+        })
+    }
+
+    /// Whether the session user owns `path`. Admins are checked by the caller
+    /// and bypass this; without an owner store (no YAML config) every managed
+    /// account is an admin, so ownership cannot be violated.
+    async fn owns_path(&self, user: &Option<String>, path: &Path, is_dir: bool) -> bool {
+        let Some(store) = self.owner_store.as_ref() else {
+            return true;
+        };
+        let Some(user) = user.as_deref() else {
+            return false;
+        };
+        let Some(key) = self.owner_key(path, is_dir) else {
+            return false;
+        };
+        store.owner_of(&key).as_deref() == Some(user)
+    }
+
+    async fn record_owner(&self, user: &Option<String>, path: &Path, is_dir: bool) {
+        let (Some(store), Some(user)) = (self.owner_store.as_ref(), user.as_deref()) else {
+            return;
+        };
+        if let Some(key) = self.owner_key(path, is_dir) {
+            if let Err(err) = store.set_owner(&key, user) {
+                log::error!("Failed to record owner for {key}: {err}");
+            }
+        }
+    }
+
+    async fn remove_owner(&self, path: &Path, is_dir: bool) {
+        if let (Some(store), Some(key)) = (self.owner_store.as_ref(), self.owner_key(path, is_dir))
+        {
+            if let Err(err) = store.remove(&key) {
+                log::error!("Failed to remove owner for {key}: {err}");
+            }
+        }
+    }
+
+    async fn transfer_owner(&self, from: &Path, to: &Path, is_dir: bool) {
+        if let (Some(store), Some(old_key), Some(new_key)) = (
+            self.owner_store.as_ref(),
+            self.owner_key(from, is_dir),
+            self.owner_key(to, is_dir),
+        ) {
+            if let Err(err) = store.transfer(&old_key, &new_key) {
+                log::error!("Failed to transfer owner from {old_key} to {new_key}: {err}");
+            }
+        }
+    }
+
     /// Whether a recursive write on the guarded path would also affect a path
     /// with a stricter rule.
     ///
@@ -796,6 +942,7 @@ impl Server {
         query_params: &HashMap<String, String>,
         head_only: bool,
         user: Option<String>,
+        via_token: bool,
         access_paths: AccessPaths,
         res: &mut Response,
     ) -> Result<()> {
@@ -816,6 +963,7 @@ impl Server {
             query_params,
             head_only,
             user,
+            via_token,
             access_paths,
             res,
         )
@@ -828,6 +976,7 @@ impl Server {
         query_params: &HashMap<String, String>,
         head_only: bool,
         user: Option<String>,
+        via_token: bool,
         access_paths: AccessPaths,
         res: &mut Response,
     ) -> Result<()> {
@@ -838,7 +987,7 @@ impl Server {
             .to_lowercase();
         if search.is_empty() {
             return self
-                .handle_ls_dir(path, true, query_params, head_only, user, access_paths, res)
+                .handle_ls_dir(path, true, query_params, head_only, user, via_token, access_paths, res)
                 .await;
         }
 
@@ -877,6 +1026,7 @@ impl Server {
             query_params,
             head_only,
             user,
+            via_token,
             access_paths,
             res,
         )
@@ -938,6 +1088,7 @@ impl Server {
         headers: &HeaderMap<HeaderValue>,
         head_only: bool,
         user: Option<String>,
+        via_token: bool,
         access_paths: AccessPaths,
         res: &mut Response,
     ) -> Result<()> {
@@ -951,7 +1102,7 @@ impl Server {
             self.handle_send_file(&index_path, headers, head_only, res)
                 .await?;
         } else if self.args.render_try_index {
-            self.handle_ls_dir(path, true, query_params, head_only, user, access_paths, res)
+            self.handle_ls_dir(path, true, query_params, head_only, user, via_token, access_paths, res)
                 .await?;
         } else {
             self.handle_not_found(query_params, head_only, res).await?;
@@ -1356,6 +1507,7 @@ impl Server {
         kind: DataKind,
         head_only: bool,
         user: Option<String>,
+        via_token: bool,
         access_paths: &AccessPaths,
         res: &mut Response,
     ) -> Result<()> {
@@ -1370,6 +1522,10 @@ impl Server {
         let editable =
             meta.len() <= EDITABLE_TEXT_MAX_SIZE && content_inspector::inspect(&buffer).is_text();
         let readwrite = access_paths.perm().readwrite();
+        let admin = match user.as_deref() {
+            Some(name) if !via_token => self.is_admin_user(name).await,
+            _ => false,
+        };
         let data = EditData {
             href,
             kind,
@@ -1379,6 +1535,9 @@ impl Server {
             auth: self.auth.read().await.has_users(),
             user,
             editable,
+            admin,
+            site_name: self.args.site_name.clone(),
+            site_logo: self.args.site_logo.clone(),
         };
         res.headers_mut()
             .typed_insert(ContentType::from(mime_guess::mime::TEXT_HTML_UTF_8));
@@ -1615,6 +1774,7 @@ impl Server {
         query_params: &HashMap<String, String>,
         head_only: bool,
         user: Option<String>,
+        via_token: bool,
         access_paths: AccessPaths,
         res: &mut Response,
     ) -> Result<()> {
@@ -1666,6 +1826,11 @@ impl Server {
             normalize_path(path.strip_prefix(&self.args.serve_path)?)
         );
         let readwrite = access_paths.perm().readwrite();
+        let admin = match user.as_deref() {
+            // 分享链接令牌不代表登录会话，不能据此展示管理员入口
+            Some(name) if !via_token => self.is_admin_user(name).await,
+            _ => false,
+        };
         let data = IndexData {
             kind: DataKind::Index,
             href,
@@ -1677,6 +1842,9 @@ impl Server {
             dir_exists: exist,
             auth: self.auth.read().await.has_users(),
             user,
+            admin,
+            site_name: self.args.site_name.clone(),
+            site_logo: self.args.site_logo.clone(),
             paths,
         };
         let output = if has_query_flag(query_params, "json") {
@@ -1710,6 +1878,43 @@ impl Server {
         Ok(())
     }
 
+    /// Effective role: the explicit entry from the role store wins; users
+    /// without an entry fall back to the auth-rule heuristic (root read-write
+    /// means admin) so existing configs keep working before any role change.
+    async fn effective_role(&self, username: &str) -> String {
+        if let Some(store) = &self.role_store {
+            if let Some(role) = store.role_of(username) {
+                return role;
+            }
+        }
+        self.auth
+            .read()
+            .await
+            .user_role(username)
+            .unwrap_or(crate::ownership::ROLE_USER)
+            .to_string()
+    }
+
+    async fn is_admin_user(&self, username: &str) -> bool {
+        self.effective_role(username).await == crate::ownership::ROLE_ADMIN
+    }
+
+    async fn admin_count_effective(&self) -> usize {
+        let auth = self.auth.read().await;
+        let mut count = 0;
+        for (name, _) in auth.user_records() {
+            let role = self
+                .role_store
+                .as_ref()
+                .and_then(|store| store.role_of(&name))
+                .unwrap_or_else(|| auth.user_role(&name).unwrap_or(crate::ownership::ROLE_USER).to_string());
+            if role == crate::ownership::ROLE_ADMIN {
+                count += 1;
+            }
+        }
+        count
+    }
+
     async fn handle_admin_users(
         &self,
         req: Request,
@@ -1730,17 +1935,24 @@ impl Server {
         let suffix = path.strip_prefix(ADMIN_USERS_PATH).unwrap_or_default();
 
         if suffix.is_empty() && method == Method::GET {
-            let users: Vec<_> = self
-                .auth
-                .read()
-                .await
-                .user_records()
-                .into_iter()
-                .map(|(username, _)| {
-                    serde_json::json!({"username": username, "current": username == current_user})
-                })
-                .collect();
-            return admin_json(res, StatusCode::OK, serde_json::json!({"users": users}));
+            let records = self.auth.read().await.user_records();
+            let mut users = Vec::with_capacity(records.len());
+            for (username, _) in records {
+                users.push(serde_json::json!({
+                    "username": username,
+                    "role": self.effective_role(&username).await,
+                    "current": username == current_user,
+                }));
+            }
+            let anonymous = match self.auth.read().await.anonymous_access() {
+                Some(_) => serde_json::json!({"enabled": true, "perm": "ro"}),
+                None => serde_json::json!({"enabled": false, "perm": "ro"}),
+            };
+            return admin_json(
+                res,
+                StatusCode::OK,
+                serde_json::json!({"users": users, "anonymous": anonymous}),
+            );
         }
 
         if suffix.is_empty() && method == Method::POST {
@@ -1748,16 +1960,57 @@ impl Server {
             let Some(input) = input else { return Ok(()) };
             let username = input.username.unwrap_or_default();
             let password = input.password.unwrap_or_default();
+            let role = input.role.unwrap_or_else(|| "user".to_string());
+            if role != crate::ownership::ROLE_ADMIN && role != crate::ownership::ROLE_USER {
+                return admin_json(
+                    res,
+                    StatusCode::BAD_REQUEST,
+                    serde_json::json!({"error": "无效的角色"}),
+                );
+            }
+            let Some(role_store) = self.role_store.as_ref() else {
+                return admin_json(
+                    res,
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    serde_json::json!({"error": "用户管理需要服务端 YAML 配置文件"}),
+                );
+            };
             let _guard = self.user_mutation_lock.lock().await;
             let current = self.auth.read().await.clone();
             match manager.add_user(&current, &username, &password) {
                 Ok(updated) => {
                     *self.auth.write().await = updated;
-                    log::info!("Administrator '{current_user}' created user '{username}'");
+                    if let Err(err) = role_store.set(&username, &role) {
+                        log::error!("Failed to persist role for '{username}': {err}");
+                    }
+                    log::info!(
+                        "Administrator '{current_user}' created user '{username}' with role '{role}'"
+                    );
                     return admin_json(
                         res,
                         StatusCode::CREATED,
-                        serde_json::json!({"username": username}),
+                        serde_json::json!({"username": username, "role": role}),
+                    );
+                }
+                Err(err) => return admin_user_error(res, err),
+            }
+        }
+
+        if suffix == "/anonymous" && method == Method::PUT {
+            let input: Option<AnonymousInput> = read_admin_json(req, res).await?;
+            let Some(input) = input else { return Ok(()) };
+            let enabled = input.enabled.unwrap_or(false);
+            let _guard = self.user_mutation_lock.lock().await;
+            match manager.set_anonymous(enabled) {
+                Ok(updated) => {
+                    *self.auth.write().await = updated;
+                    log::info!(
+                        "Administrator '{current_user}' set anonymous access: enabled={enabled}"
+                    );
+                    return admin_json(
+                        res,
+                        StatusCode::OK,
+                        serde_json::json!({"anonymous": {"enabled": enabled, "perm": "ro"}}),
                     );
                 }
                 Err(err) => return admin_user_error(res, err),
@@ -1780,20 +2033,87 @@ impl Server {
             let input: Option<AdminUserInput> = read_admin_json(req, res).await?;
             let Some(input) = input else { return Ok(()) };
             let password = input.password.unwrap_or_default();
+            let role = input.role;
+            if password.is_empty() && role.is_none() {
+                return admin_json(
+                    res,
+                    StatusCode::BAD_REQUEST,
+                    serde_json::json!({"error": "没有需要修改的内容"}),
+                );
+            }
             let _guard = self.user_mutation_lock.lock().await;
-            let current = self.auth.read().await.clone();
-            match manager.reset_password(&current, &username, &password) {
-                Ok(updated) => {
-                    *self.auth.write().await = updated;
-                    log::info!("Administrator '{current_user}' reset password for '{username}'");
+            let mut reauth = false;
+            if let Some(role) = role.as_deref() {
+                if role != crate::ownership::ROLE_ADMIN && role != crate::ownership::ROLE_USER {
                     return admin_json(
                         res,
-                        StatusCode::OK,
-                        serde_json::json!({"username": username, "reauth": username == current_user}),
+                        StatusCode::BAD_REQUEST,
+                        serde_json::json!({"error": "无效的角色"}),
                     );
                 }
-                Err(err) => return admin_user_error(res, err),
+                if role != crate::ownership::ROLE_ADMIN && username == current_user {
+                    return admin_json(
+                        res,
+                        StatusCode::BAD_REQUEST,
+                        serde_json::json!({"error": "不能降级当前登录账号"}),
+                    );
+                }
+                if !self
+                    .auth
+                    .read()
+                    .await
+                    .user_records()
+                    .iter()
+                    .any(|(name, _)| name == &username)
+                {
+                    return admin_json(
+                        res,
+                        StatusCode::NOT_FOUND,
+                        serde_json::json!({"error": "用户不存在"}),
+                    );
+                }
+                if self.effective_role(&username).await == crate::ownership::ROLE_ADMIN
+                    && role == crate::ownership::ROLE_USER
+                    && self.admin_count_effective().await <= 1
+                {
+                    return admin_json(
+                        res,
+                        StatusCode::BAD_REQUEST,
+                        serde_json::json!({"error": "至少需要保留一个管理员账号"}),
+                    );
+                }
+                let Some(role_store) = self.role_store.as_ref() else {
+                    return admin_json(
+                        res,
+                        StatusCode::SERVICE_UNAVAILABLE,
+                        serde_json::json!({"error": "用户管理需要服务端 YAML 配置文件"}),
+                    );
+                };
+                match role_store.set(&username, role) {
+                    Ok(()) => {
+                        log::info!(
+                            "Administrator '{current_user}' changed role of '{username}' to '{role}'"
+                        );
+                    }
+                    Err(err) => return admin_user_error(res, err),
+                }
             }
+            if !password.is_empty() {
+                let current = self.auth.read().await.clone();
+                match manager.reset_password(&current, &username, &password) {
+                    Ok(updated) => {
+                        *self.auth.write().await = updated;
+                        log::info!("Administrator '{current_user}' reset password for '{username}'");
+                        reauth = username == current_user;
+                    }
+                    Err(err) => return admin_user_error(res, err),
+                }
+            }
+            return admin_json(
+                res,
+                StatusCode::OK,
+                serde_json::json!({"username": username, "reauth": reauth}),
+            );
         }
 
         if method == Method::DELETE {
@@ -1804,11 +2124,23 @@ impl Server {
                     serde_json::json!({"error": "不能删除当前登录账号"}),
                 );
             }
+            if self.effective_role(&username).await == crate::ownership::ROLE_ADMIN
+                && self.admin_count_effective().await <= 1
+            {
+                return admin_json(
+                    res,
+                    StatusCode::BAD_REQUEST,
+                    serde_json::json!({"error": "至少需要保留一个管理员账号"}),
+                );
+            }
             let _guard = self.user_mutation_lock.lock().await;
             let current = self.auth.read().await.clone();
             match manager.delete_user(&current, &username) {
                 Ok(updated) => {
                     *self.auth.write().await = updated;
+                    if let Some(role_store) = self.role_store.as_ref() {
+                        let _ = role_store.remove(&username);
+                    }
                     log::info!("Administrator '{current_user}' deleted user '{username}'");
                     return admin_json(
                         res,
@@ -2175,6 +2507,11 @@ impl Server {
                 .entry_access(base_name, prefix, Some(&self.args.serve_path))
                 .await;
             self.set_item_access(&mut item, access);
+            if let Some(store) = self.owner_store.as_ref() {
+                if let Some(key) = self.owner_key(entry_path, item.is_dir()) {
+                    item.owner = store.owner_of(&key);
+                }
+            }
             paths.push(item);
         }
     }
@@ -2232,6 +2569,7 @@ impl Server {
             allow_upload: false,
             allow_delete: false,
             readonly_descendant: false,
+            owner: None,
         }))
     }
 }
@@ -2247,6 +2585,15 @@ pub enum DataKind {
 struct AdminUserInput {
     username: Option<String>,
     password: Option<String>,
+    role: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct AnonymousInput {
+    enabled: Option<bool>,
+    // 保留字段以兼容旧前端请求体，后端固定匿名只读
+    #[allow(dead_code)]
+    perm: Option<String>,
 }
 
 async fn read_admin_json<T: for<'de> Deserialize<'de>>(
@@ -2284,6 +2631,12 @@ async fn read_admin_json<T: for<'de> Deserialize<'de>>(
             Ok(None)
         }
     }
+}
+
+/// 403 response for normal users touching items they do not own.
+fn respond_ownership_denied(res: &mut Response) {
+    *res.status_mut() = StatusCode::FORBIDDEN;
+    *res.body_mut() = body_full("只能删除、移动或覆盖自己上传/新建的内容".to_string());
 }
 
 fn admin_json(res: &mut Response, status: StatusCode, value: serde_json::Value) -> Result<()> {
@@ -2324,6 +2677,9 @@ pub struct IndexData {
     pub dir_exists: bool,
     pub auth: bool,
     pub user: Option<String>,
+    pub admin: bool,
+    pub site_name: Option<String>,
+    pub site_logo: Option<String>,
     pub paths: Vec<PathItem>,
 }
 
@@ -2336,6 +2692,10 @@ pub struct PathItem {
     pub allow_upload: bool,
     pub allow_delete: bool,
     pub readonly_descendant: bool,
+    /// Owner recorded when the item was uploaded/created through the UI.
+    /// `None` means unknown (pre-existing or created outside the UI).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<String>,
 }
 
 impl PathItem {
@@ -2455,6 +2815,9 @@ struct EditData {
     auth: bool,
     user: Option<String>,
     editable: bool,
+    admin: bool,
+    site_name: Option<String>,
+    site_logo: Option<String>,
 }
 
 fn to_timestamp(time: &SystemTime) -> u64 {

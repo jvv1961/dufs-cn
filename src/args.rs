@@ -198,6 +198,22 @@ pub fn build_cli() -> Command {
                 .value_name("path")
         )
         .arg(
+            Arg::new("site-name")
+                .env("DUFS_SITE_NAME")
+                .hide_env(true)
+                .long("site-name")
+                .value_name("name")
+                .help("Customize the site name shown in the header (default: dufs)")
+        )
+        .arg(
+            Arg::new("site-logo")
+                .env("DUFS_SITE_LOGO")
+                .hide_env(true)
+                .long("site-logo")
+                .value_name("url")
+                .help("Customize the site logo shown in the header, accepts a URL or site-relative path")
+        )
+        .arg(
             Arg::new("log-format")
                 .env("DUFS_LOG_FORMAT")
                 .hide_env(true)
@@ -297,6 +313,8 @@ pub struct Args {
     pub render_try_index: bool,
     pub enable_cors: bool,
     pub assets: Option<PathBuf>,
+    pub site_name: Option<String>,
+    pub site_logo: Option<String>,
     pub error_page: Option<PathBuf>,
     #[serde(deserialize_with = "deserialize_log_http")]
     #[serde(rename = "log-format")]
@@ -408,6 +426,14 @@ impl Args {
 
         if let Some(assets_path) = matches.get_one::<PathBuf>("assets") {
             args.assets = Some(assets_path.clone());
+        }
+
+        if let Some(site_name) = matches.get_one::<String>("site-name") {
+            args.site_name = Some(site_name.clone());
+        }
+
+        if let Some(site_logo) = matches.get_one::<String>("site-logo") {
+            args.site_logo = Some(site_logo.clone());
         }
 
         if let Some(assets_path) = &args.assets {

@@ -21,6 +21,10 @@ impl UserManager {
         })
     }
 
+    /// Create a login account. All managed accounts get a read-write rule:
+    /// normal users need it to upload and create, while the ownership layer
+    /// restricts their delete/move/overwrite to their own items. The role
+    /// itself lives in the role store, not in the auth rule.
     pub fn add_user(
         &self,
         current: &AccessControl,
@@ -34,7 +38,9 @@ impl UserManager {
             bail!("用户名已存在");
         }
         let hash = hash_password(password)?;
-        self.persist(username, Some(&hash))
+        self.mutate_rules(|rules| {
+            rules.insert(0, format!("{username}:{hash}@/:rw"));
+        })
     }
 
     pub fn reset_password(
@@ -52,7 +58,17 @@ impl UserManager {
             bail!("用户不存在");
         }
         let hash = hash_password(password)?;
-        self.persist(username, Some(&hash))
+        self.mutate_rules(|rules| {
+            for rule in rules.iter_mut() {
+                match rule_account(rule) {
+                    Ok(Some(name)) if name == username => {
+                        let (_, paths) = split_account_paths(rule).unwrap_or(("", "/:rw"));
+                        *rule = format!("{username}:{hash}@{paths}");
+                    }
+                    _ => {}
+                }
+            }
+        })
     }
 
     pub fn delete_user(&self, current: &AccessControl, username: &str) -> Result<AccessControl> {
@@ -63,34 +79,30 @@ impl UserManager {
         if !users.iter().any(|(name, _)| name == username) {
             bail!("用户不存在");
         }
-        self.persist(username, None)
+        self.mutate_rules(|rules| {
+            rules.retain(|rule| !matches!(rule_account(rule), Ok(Some(name)) if name == username));
+        })
     }
 
-    fn persist(&self, username: &str, password_hash: Option<&str>) -> Result<AccessControl> {
+    /// Enable or disable anonymous access. Anonymous visitors are always
+    /// read-only: they can browse and download but never upload or modify.
+    pub fn set_anonymous(&self, enabled: bool) -> Result<AccessControl> {
+        self.mutate_rules(|rules| {
+            rules.retain(|rule| !matches!(rule_account(rule), Ok(None)));
+            if enabled {
+                rules.push("@/:ro".to_string());
+            }
+        })
+    }
+
+    /// Apply a mutation to the raw auth rules, validate the result, and
+    /// persist it back to the YAML config atomically.
+    fn mutate_rules(&self, mutate: impl FnOnce(&mut Vec<String>)) -> Result<AccessControl> {
         let contents = fs::read_to_string(&self.config_path)
             .with_context(|| format!("无法读取配置文件 {}", self.config_path.display()))?;
         let parsed = parse_config(&contents)?;
-        let mut found = false;
-        let mut raw_rules = Vec::new();
-        for mut rule in parsed.auth_rules.iter().cloned() {
-            let account = rule_account(&rule)?;
-            if account == Some(username) {
-                found = true;
-                if let Some(hash) = password_hash {
-                    let (_, paths) =
-                        split_account_paths(&rule).ok_or_else(|| anyhow!("无效的账号权限规则"))?;
-                    rule = format!("{username}:{hash}@{paths}");
-                } else {
-                    continue;
-                }
-            }
-            raw_rules.push(rule);
-        }
-        if let Some(hash) = password_hash {
-            if !found {
-                raw_rules.insert(0, format!("{username}:{hash}@/:rw"));
-            }
-        }
+        let mut raw_rules = parsed.auth_rules.clone();
+        mutate(&mut raw_rules);
         let rule_refs: Vec<&str> = raw_rules.iter().map(String::as_str).collect();
         let access = AccessControl::new(&rule_refs)?;
         if !access.has_users() {
@@ -104,6 +116,9 @@ impl UserManager {
 }
 
 fn validate_username(username: &str) -> Result<()> {
+    if username.eq_ignore_ascii_case("anonymous") {
+        bail!("anonymous 为保留用户名，请换一个名称");
+    }
     let valid = !username.is_empty()
         && username.len() <= 32
         && username
@@ -308,5 +323,36 @@ mod tests {
         let access = AccessControl::new(&[&format!("admin:{hash}@/:rw")]).unwrap();
         assert!(access.verify_login("admin", "correct-horse"));
         assert!(!access.verify_login("admin", "wrong"));
+    }
+
+    #[test]
+    fn roles_and_anonymous_access_are_managed() {
+        let temp = assert_fs::TempDir::new().unwrap();
+        let config_path = temp.path().join("config.yaml");
+        fs::write(&config_path, CONFIG).unwrap();
+        let manager = UserManager { config_path };
+        let current =
+            AccessControl::new(&["admin:old-hash@/:rw,/readonly.txt:ro,/只读目录:ro", "@/:ro"])
+                .unwrap();
+
+        // 新建账号统一为读写规则，角色由角色存储另行记录
+        let current = manager
+            .add_user(&current, "viewer", "viewer-password")
+            .unwrap();
+        assert!(current.verify_login("viewer", "viewer-password"));
+        let updated = fs::read_to_string(&manager.config_path).unwrap();
+        assert!(updated.contains("viewer:"));
+        assert!(updated.contains("/readonly.txt:ro"));
+
+        // 匿名访问：关闭后再开启（固定只读）
+        let current = manager.set_anonymous(false).unwrap();
+        assert_eq!(current.anonymous_access(), None);
+        let updated = fs::read_to_string(&manager.config_path).unwrap();
+        assert!(!updated.contains("'@/:ro'"));
+        let current = manager.set_anonymous(true).unwrap();
+        assert_eq!(
+            current.anonymous_access(),
+            Some(crate::auth::AccessPerm::ReadOnly)
+        );
     }
 }

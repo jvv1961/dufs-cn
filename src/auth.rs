@@ -54,6 +54,11 @@ pub struct AccessControl {
     empty: bool,
     use_hashed_password: bool,
     users: IndexMap<String, (String, AccessPaths)>,
+    /// Root permission from the user's own auth rule, captured before the
+    /// anonymous rule is merged in. Role detection must use this instead of
+    /// the merged `AccessPaths`, otherwise permissive anonymous access would
+    /// turn every read-only member into an "admin".
+    own_root_perms: IndexMap<String, AccessPerm>,
     anonymous: Option<AccessPaths>,
 }
 
@@ -63,6 +68,7 @@ impl Default for AccessControl {
             empty: true,
             use_hashed_password: false,
             users: IndexMap::new(),
+            own_root_perms: IndexMap::new(),
             anonymous: Some(AccessPaths::new(AccessPerm::ReadWrite)),
         }
     }
@@ -101,11 +107,13 @@ impl AccessControl {
             anonymous = Some(access_paths);
         }
         let mut users = IndexMap::new();
+        let mut own_root_perms = IndexMap::new();
         for (user, pass, paths) in account_paths_pairs.into_iter() {
             let mut access_paths = AccessPaths::default();
             access_paths
                 .merge(paths)
                 .ok_or_else(|| anyhow!("Invalid auth value `{user}:{pass}@{paths}"))?;
+            own_root_perms.insert(user.to_string(), access_paths.perm());
             if let Some(anon_ap) = &anonymous {
                 let orig_user = access_paths.clone();
                 access_paths.absorb_anon(
@@ -125,6 +133,7 @@ impl AccessControl {
             empty: false,
             use_hashed_password,
             users,
+            own_root_perms,
             anonymous,
         })
     }
@@ -133,6 +142,32 @@ impl AccessControl {
         !self.users.is_empty()
     }
 
+    /// Role of a configured user: "admin" when the user's own rule grants
+    /// read-write permission at the root path, otherwise "user" (read-only
+    /// member). Anonymous permissions merged at runtime never affect this.
+    pub fn user_role(&self, user: &str) -> Option<&'static str> {
+        let perm = self.own_root_perms.get(user)?;
+        Some(if perm.readwrite() { "admin" } else { "user" })
+    }
+
+    #[allow(dead_code)]
+    pub fn is_admin(&self, user: &str) -> bool {
+        self.user_role(user) == Some("admin")
+    }
+
+    #[allow(dead_code)]
+    pub fn admin_count(&self) -> usize {
+        self.own_root_perms
+            .values()
+            .filter(|perm| perm.readwrite())
+            .count()
+    }
+
+    /// Anonymous access configuration: `None` when disabled, otherwise the
+    /// root permission granted to unauthenticated visitors.
+    pub fn anonymous_access(&self) -> Option<AccessPerm> {
+        self.anonymous.as_ref().map(|ap| ap.perm())
+    }
     pub fn has_hashed_password(&self) -> bool {
         self.use_hashed_password
     }

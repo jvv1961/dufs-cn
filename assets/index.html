@@ -22,10 +22,6 @@
         </a>
         <nav class="main-nav" aria-label="主导航">
           <a class="nav-item nav-home active" href="__PATH_PREFIX__" aria-current="page">文件管理</a>
-          <a class="nav-item admin-users hidden" href="__PATH_PREFIX____dufs_admin__" title="用户管理" aria-label="用户管理">
-            <svg viewBox="0 0 24 24" width="17" height="17"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></g></svg>
-            <span class="action-label">用户管理</span>
-          </a>
         </nav>
         <div class="head-tools">
           <div class="toolbox-right">
@@ -39,6 +35,10 @@
               </button>
               <div class="popover account-menu" id="account-menu" role="menu" hidden>
                 <div class="account-summary"><strong class="account-display-name"></strong><span>已登录当前文件空间</span></div>
+                <a class="admin-entry hidden" href="__PATH_PREFIX____dufs_admin__" role="menuitem">
+                  <svg width="16" height="16" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></g></svg>
+                  <span>用户管理</span>
+                </a>
                 <button type="button" class="logout-btn hidden" title="退出登录" role="menuitem">
                   <svg width="16" height="16" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></g></svg>
                   <span>退出登录</span>
@@ -129,10 +129,6 @@
                 <button type="button" class="filter" data-filter="dir" aria-pressed="false">文件夹 <span data-count="dir">0</span></button>
                 <button type="button" class="filter" data-filter="doc" aria-pressed="false">文档 <span data-count="doc">0</span></button>
                 <button type="button" class="filter" data-filter="other" aria-pressed="false">其他 <span data-count="other">0</span></button>
-              </div>
-              <div class="segmented" role="group" aria-label="文件展示方式" title="切换列表或网格视图（V）">
-                <button type="button" class="seg-btn" data-view="list" aria-pressed="true" title="列表视图"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r=".8"/><circle cx="3.5" cy="12" r=".8"/><circle cx="3.5" cy="18" r=".8"/></svg><span>列表</span></button>
-                <button type="button" class="seg-btn" data-view="grid" aria-pressed="false" title="网格视图"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>网格</span></button>
               </div>
             </div>
             <div class="files-wrap">

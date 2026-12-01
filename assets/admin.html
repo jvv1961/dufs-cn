@@ -126,6 +126,27 @@
     @media(max-width:700px){.password-toggle{right:0;width:44px;height:44px}}
   </style>
 <style>
+.switch{display:inline-flex;align-items:center;gap:8px;cursor:pointer;user-select:none}
+.switch input{position:absolute;opacity:0;width:0;height:0}
+.switch-track{position:relative;width:38px;height:22px;border-radius:11px;background:#d5dfeb;transition:.2s}
+.switch-track:after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(16,24,40,.25);transition:.2s}
+.switch input:checked+.switch-track{background:var(--accent)}
+.switch input:checked+.switch-track:after{transform:translateX(16px)}
+.switch input:focus-visible+.switch-track{box-shadow:0 0 0 3px rgba(46,99,216,.18)}
+.switch-label{color:#43526a;font-size:13px}
+.role-badge.user{color:#5f6f84;background:#eff2f6}
+.role-badge.admin{color:var(--accent);background:var(--accent-soft)}
+#role-field .role-label{display:block;margin-bottom:7px;color:#43526a;font-size:13px;font-weight:500}
+.role-options{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.role-option input{position:absolute;opacity:0;width:0;height:0}
+.role-card{display:block;padding:11px 13px;text-align:center;border:1px solid #d6dfea;border-radius:10px;cursor:pointer;transition:.15s}
+.role-card strong{display:block;color:#1d2939;font-size:13px;font-weight:600}
+.role-card em{display:block;margin-top:3px;color:#667085;font-size:12px;font-style:normal;line-height:1.5}
+.role-option input:checked+.role-card{border-color:var(--accent);background:#f5f9ff;box-shadow:0 0 0 3px rgba(46,99,216,.1)}
+.role-option input:focus-visible+.role-card{box-shadow:0 0 0 3px rgba(46,99,216,.18)}
+@media(max-width:700px){.role-options{grid-template-columns:1fr}}
+</style>
+<style>
 :root{--font-sans:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif}
 html{font-family:var(--font-sans);font-size:14px;line-height:1.5;text-rendering:optimizeLegibility;-webkit-font-smoothing:antialiased}
 body,button,input{font-family:var(--font-sans);letter-spacing:0}.admin-brand .rail-title{font-size:25px;font-weight:700}.admin-nav a{font-size:14px;font-weight:500}.admin-nav a.active{font-weight:600}.admin-user,.admin-logout{font-size:13px}.admin-breadcrumb{font-size:13px}.admin-heading h1{font-size:28px;font-weight:600;letter-spacing:-.5px}.admin-heading p{font-size:13px;font-weight:400}.admin-add{font-size:13px;font-weight:500}.panel-summary strong,.panel-summary span{font-size:14px}.users-table th{font-size:12px;font-weight:500}.user-name-text{font-size:14px;font-weight:500}.role-badge,.status-badge,.current-badge{font-size:12px;font-weight:500}.row-button{font-size:13px;font-weight:500}.admin-note{font-size:12px;line-height:1.7}.dialog-title{font-size:20px;font-weight:600}.dialog-desc,.dialog-field label{font-size:13px}.dialog-field label{font-weight:500}.dialog-field input,.dialog-button{font-size:14px}.dialog-button{font-weight:500}.admin-toast{font-size:13px}@media(max-width:700px){.admin-nav a{font-size:13px}.admin-heading h1{font-size:24px}.admin-heading p{font-size:12px}}
@@ -149,23 +170,46 @@ body,button,input{font-family:var(--font-sans);letter-spacing:0}.admin-brand .ra
 .admin-eyebrow{display:none}.admin-main{max-width:1440px;padding:26px 32px 44px}.admin-breadcrumb{margin-bottom:16px;color:#667085}.admin-breadcrumb a{color:#667085}.admin-heading{margin-bottom:22px}.admin-heading h1{font-size:28px;font-weight:600;letter-spacing:-.4px}.admin-heading p{color:#667085}.admin-panel{border-radius:12px;box-shadow:0 2px 8px rgba(16,24,40,.025)}.panel-summary{padding:16px 20px}.panel-summary span,.admin-note{color:#667085}.users-table th{height:44px;color:#667085}.users-table td{height:62px;color:#667085}.user-name-text{color:#243047}.users-table tbody tr:hover{background:#f7faff}.admin-note{line-height:1.7}.admin-add{height:40px;border-radius:8px}.row-button{height:34px;border-radius:8px;color:#526174}.admin-brand .rail-logo svg{fill:currentColor}.admin-logout svg{fill:none}.admin-dialog .dialog-desc{color:#667085}
 @media(max-width:700px){body{margin:0}.admin-top{height:62px;padding:0 16px;gap:15px}.admin-brand{min-width:0;gap:11px}.admin-brand .rail-logo{width:30px;height:30px;border-radius:9px}.admin-brand .rail-title{font-size:23px}.admin-nav{gap:16px;margin-left:0}.admin-nav a{font-size:13px}.admin-main{padding:22px 16px 40px}.admin-heading h1{font-size:25px}.admin-heading p{color:#667085}.admin-note{font-size:12px}}
 @media(max-width:430px){.admin-nav{gap:12px}.admin-nav a{font-size:12px}.admin-heading p{max-width:230px;font-size:12px}}
+.users-table .row-button{min-width:92px}
+.users-table .row-button.role-toggle{min-width:118px}
+.account-wrap{position:relative}
+.account{display:flex;align-items:center;gap:8px;padding:4px 12px 4px 5px;border:1px solid transparent;border-radius:999px;background:transparent;color:#344054;font-size:13px;font-weight:500;cursor:pointer;transition:.15s}
+.account:hover{background:#f2f5fb}
+.account[aria-expanded="true"]{background:#eef4ff;border-color:#d5e4ff;color:#1664ff}
+.account .admin-avatar{width:28px;height:28px;font-size:11px}
+.account-chevron{color:#98a2b3;font-size:9px;transition:transform .15s}
+.account[aria-expanded="true"] .account-chevron{transform:rotate(180deg)}
+.account-menu{position:absolute;top:calc(100% + 8px);right:0;z-index:60;width:208px;padding:5px;border:1px solid #e6eaf2;border-radius:12px;background:#fff;box-shadow:0 12px 32px rgba(16,24,40,.12),0 2px 6px rgba(16,24,40,.05)}
+.account-summary{display:flex;flex-direction:column;gap:3px;margin:2px 2px 5px;padding:9px 10px 11px;border-bottom:1px solid #f0f2f6}
+.account-summary strong{overflow:hidden;color:#1d2939;font-size:13px;font-weight:600;text-overflow:ellipsis;white-space:nowrap}
+.account-summary span{color:#98a2b3;font-size:11px}
+.account-menu .menu-item{display:flex;align-items:center;gap:9px;width:100%;min-height:38px;padding:8px 10px;border:0;border-radius:8px;color:#44546d;background:transparent;font-size:13px;text-decoration:none;text-align:left;cursor:pointer;box-sizing:border-box;transition:.12s}
+.account-menu .menu-item:hover{color:#1664ff;background:#eef4ff}
+.account-menu .menu-item svg{color:#8a94a6}
+.account-menu .menu-item:hover svg{color:#1664ff}
+@media(min-width:701px){
+  .users-table{table-layout:fixed}
+  .users-table th:nth-child(2){width:110px}
+  .users-table th:nth-child(3){width:110px}
+  .users-table th:nth-child(4){width:360px}
+}
 </style>
 </head>
 <body>
   <header class="admin-top">
     <a class="admin-brand" href="__PATH_PREFIX__"><span class="rail-logo"><svg viewBox="0 0 16 16"><path d="M1 3.5A1.5 1.5 0 0 1 2.5 2h3.379a1.5 1.5 0 0 1 1.06.44l.708.707a1.5 1.5 0 0 0 1.06.44H13.5A1.5 1.5 0 0 1 15 5.085v6.415a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 1 11.5v-8z"/></svg></span><span class="rail-title">dufs<span class="brand-dot">.</span></span><span class="brand-badge">FILE SPACE</span></a>
-    <nav class="admin-nav"><a href="__PATH_PREFIX__">文件管理</a><a class="active" href="__PATH_PREFIX____dufs_admin__" aria-current="page">用户管理</a></nav>
-    <div class="admin-account"><div class="admin-user"><span class="admin-avatar" id="top-avatar" aria-hidden="true">A</span><span id="top-username">管理员</span></div><button class="admin-logout" id="logout" title="退出登录" aria-label="退出登录"><svg viewBox="0 0 24 24" width="18" height="18"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></g></svg></button></div>
+    
+    <div class="admin-account"><div class="account-wrap"><button type="button" class="account" id="account-button" aria-expanded="false" aria-haspopup="menu" aria-controls="account-menu"><span class="admin-avatar" id="top-avatar" aria-hidden="true">A</span><span id="top-username">管理员</span><span class="account-chevron" aria-hidden="true">&#9662;</span></button><div class="popover account-menu" id="account-menu" role="menu" hidden><div class="account-summary"><strong id="menu-display-name">管理员</strong><span>已登录当前文件空间</span></div><a class="menu-item" href="__PATH_PREFIX__" role="menuitem"><svg width="16" height="16" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9.5 12 3l9 6.5"/><path d="M5 10v10a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V10"/></g></svg><span>文件管理</span></a><button type="button" class="menu-item" id="logout" role="menuitem"><svg width="16" height="16" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></g></svg><span>退出登录</span></button></div></div></div>
   </header>
   <main class="admin-main">
     <div class="admin-breadcrumb"><a href="__PATH_PREFIX__">首页</a><span>/</span><span>用户管理</span></div>
-    <div class="admin-heading"><div><div class="admin-eyebrow">ADMINISTRATION</div><h1>用户管理</h1><p>管理可以访问和维护私有文件空间的管理员账号</p></div><button class="admin-add" id="add-user" aria-label="添加管理员"><svg viewBox="0 0 24 24" width="16" height="16"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6"/><path d="M22 11h-6"/></g></svg><span>添加管理员</span></button></div>
+    <div class="admin-heading"><div><div class="admin-eyebrow">ADMINISTRATION</div><h1>用户管理</h1><p>管理普通用户与管理员账号</p></div><button class="admin-add" id="add-user" aria-label="添加用户"><svg viewBox="0 0 24 24" width="16" height="16"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6"/><path d="M22 11h-6"/></g></svg><span>添加用户</span></button></div>
     <div class="admin-error" id="page-error" role="alert"></div>
     <section class="admin-panel">
-      <div class="panel-summary"><strong>管理员账号</strong><span id="user-count">正在加载…</span></div>
+      <div class="panel-summary"><strong>登录账号</strong><span id="user-count">正在加载…</span></div>
       <table class="users-table"><thead><tr><th>用户</th><th>角色</th><th>状态</th><th style="text-align:right">操作</th></tr></thead><tbody id="users-body"><tr><td class="table-empty" colspan="4">正在加载账号…</td></tr></tbody></table>
     </section>
-    <div class="admin-note"><svg viewBox="0 0 24 24" width="14" height="14"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></g></svg><span>所有登录用户均为管理员。删除账号或重置密码后，该账号的现有登录会话及下载令牌将失效。系统会始终保留至少一个管理员。</span></div>
+    <div class="admin-note"><svg viewBox="0 0 24 24" width="14" height="14"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></g></svg><span>管理员拥有全部权限并可管理用户账号；普通用户可以浏览、下载、上传和新建，但只能删除、移动或重命名自己上传/新建的内容。删除账号、重置密码或调整角色后，该账号的现有登录会话及下载令牌将失效。系统会始终保留至少一个管理员。</span></div>
   </main>
 
   <dialog class="admin-dialog" id="user-dialog" aria-labelledby="dialog-title">
@@ -174,11 +218,17 @@ body,button,input{font-family:var(--font-sans);letter-spacing:0}.admin-brand .ra
         <span class="dialog-symbol" id="user-dialog-symbol"><svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6"/><path d="M22 11h-6"/></g></svg></span>
         <button type="button" class="dialog-close" data-close aria-label="关闭"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 6 12 12"/><path d="m18 6-12 12"/></g></svg></button>
       </div>
-      <h2 class="dialog-title" id="dialog-title">添加管理员</h2>
-      <p class="dialog-desc" id="dialog-desc">创建一个新的管理员账号</p>
+      <h2 class="dialog-title" id="dialog-title">添加用户</h2>
+      <p class="dialog-desc" id="dialog-desc">创建一个新的登录账号</p>
       <div class="dialog-fields">
         <div class="dialog-field" id="username-field"><label for="dialog-username">用户名</label><input id="dialog-username" autocomplete="off" maxlength="32" placeholder="字母、数字、点、下划线或连字符" required></div>
         <div class="dialog-field"><label for="dialog-password">密码</label><div class="password-input"><input id="dialog-password" type="password" autocomplete="new-password" maxlength="1024" placeholder="至少 8 个字符" required><button class="password-toggle" type="button" aria-label="显示密码" aria-pressed="false" aria-controls="dialog-password"><svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></g></svg></button></div></div>
+        <div class="dialog-field" id="role-field"><span class="role-label">角色</span>
+          <div class="role-options">
+            <label class="role-option"><input type="radio" name="dialog-role" value="user" checked><span class="role-card"><strong>普通用户</strong></span></label>
+            <label class="role-option"><input type="radio" name="dialog-role" value="admin"><span class="role-card"><strong>管理员</strong></span></label>
+          </div>
+        </div>
         <div class="dialog-field"><label for="dialog-confirm">确认密码</label><div class="password-input"><input id="dialog-confirm" type="password" autocomplete="new-password" maxlength="1024" placeholder="再次输入密码" required><button class="password-toggle" type="button" aria-label="显示密码" aria-pressed="false" aria-controls="dialog-confirm"><svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></g></svg></button></div></div>
       </div>
       <div class="dialog-message" id="dialog-error" role="alert"></div>
@@ -191,9 +241,9 @@ body,button,input{font-family:var(--font-sans);letter-spacing:0}.admin-brand .ra
         <span class="dialog-symbol danger"><svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M10 11v6"/><path d="M14 11v6"/></g></svg></span>
         <button type="button" class="dialog-close" data-close aria-label="关闭"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 6 12 12"/><path d="m18 6-12 12"/></g></svg></button>
       </div>
-      <h2 class="dialog-title" id="delete-dialog-title">删除管理员</h2>
+      <h2 class="dialog-title" id="delete-dialog-title">删除账号</h2>
       <p class="dialog-desc">此操作会立即使该账号失去访问权限。</p>
-      <div class="delete-warning">确定要删除管理员 <strong id="delete-username"></strong> 吗？该用户的所有登录会话将失效。</div>
+      <div class="delete-warning">确定要删除账号 <strong id="delete-username"></strong> 吗？该用户的所有登录会话将失效。</div>
       <div class="dialog-message" id="delete-error" role="alert"></div>
       <div class="dialog-buttons"><button type="button" class="dialog-button secondary" data-close>取消</button><button type="submit" class="dialog-button danger" id="delete-submit">确认删除</button></div>
     </form>
@@ -266,18 +316,21 @@ body,button,input{font-family:var(--font-sans);letter-spacing:0}.admin-brand .ra
           const data = await apiRequest(api);
           if (version !== loadVersion) return;
           users = data.users || [];
-          renderUsers(); $("page-error").classList.remove("visible");
+          renderUsers();
+          $("page-error").classList.remove("visible");
         } catch (err) {
           if (version !== loadVersion) return;
-          showPageError(err.message); $("users-body").innerHTML = '<tr><td class="table-empty" colspan="4">无法加载管理员账号，请使用上方“重试”</td></tr>'; $("user-count").textContent = "加载失败";
+          showPageError(err.message); $("users-body").innerHTML = '<tr><td class="table-empty" colspan="4">无法加载账号列表，请使用上方“重试”</td></tr>'; $("user-count").textContent = "加载失败";
         }
       };
       const renderUsers = () => {
-        $("user-count").textContent = `共 ${users.length} 位管理员`;
+        const adminCount = users.filter(user => user.role === "admin").length;
+        $("user-count").textContent = `共 ${users.length} 个账号 · ${adminCount} 位管理员`;
         const body = $("users-body"); body.textContent = "";
         const current = users.find(user => user.current)?.username || "管理员";
-        $("top-username").textContent = current; $("top-avatar").textContent = current.slice(0,1);
+        $("top-username").textContent = current; $("top-avatar").textContent = current.slice(0,1); $("menu-display-name").textContent = current;
         users.forEach(user => {
+          const isAdmin = user.role === "admin";
           const row = document.createElement("tr");
           const userCell = document.createElement("td");
           const wrap = document.createElement("div"); wrap.className = "user-cell";
@@ -285,13 +338,26 @@ body,button,input{font-family:var(--font-sans);letter-spacing:0}.admin-brand .ra
           const name = document.createElement("span"); name.className = "user-name-text"; name.textContent = user.username;
           wrap.append(avatar,name); if (user.current) { const badge = document.createElement("span"); badge.className = "current-badge"; badge.textContent = "当前账号"; name.appendChild(badge); }
           userCell.appendChild(wrap);
-          const role = document.createElement("td"); role.innerHTML = '<span class="role-badge">管理员</span>';
+          const role = document.createElement("td"); role.innerHTML = `<span class="role-badge ${isAdmin ? "admin" : "user"}">${isAdmin ? "管理员" : "普通用户"}</span>`;
           const status = document.createElement("td"); status.innerHTML = '<span class="status-badge">正常</span>';
           const actions = document.createElement("td"); const actionWrap = document.createElement("div"); actionWrap.className = "row-actions";
           const reset = document.createElement("button"); reset.className = "row-button"; reset.innerHTML = ICONS.key; reset.append(document.createTextNode("重置密码")); reset.setAttribute("aria-label", `重置密码：${user.username}`); reset.onclick = () => openUserDialog("reset",user.username);
-          const remove = document.createElement("button"); remove.className = "row-button danger"; remove.innerHTML = ICONS.trash; remove.append(document.createTextNode("删除")); remove.setAttribute("aria-label", `删除管理员 ${user.username}`); remove.disabled = user.current || users.length <= 1; remove.title = user.current ? "不能删除当前登录账号" : users.length <= 1 ? "至少保留一个管理员" : ""; remove.onclick = () => openDeleteDialog(user.username);
-          actionWrap.append(reset,remove); actions.appendChild(actionWrap); row.append(userCell,role,status,actions); body.appendChild(row);
+          const roleBtn = document.createElement("button"); roleBtn.className = "row-button role-toggle"; roleBtn.innerHTML = ICONS.userPlus; roleBtn.append(document.createTextNode(isAdmin ? "设为普通用户" : "设为管理员"));
+          const demoteBlocked = isAdmin && adminCount <= 1;
+          roleBtn.disabled = user.current || demoteBlocked;
+          roleBtn.title = user.current ? "不能修改当前登录账号的角色" : demoteBlocked ? "至少保留一个管理员" : "";
+          roleBtn.setAttribute("aria-label", `${isAdmin ? "降级为普通用户" : "提升为管理员"}：${user.username}`);
+          roleBtn.onclick = () => changeRole(user.username, isAdmin ? "user" : "admin");
+          const remove = document.createElement("button"); remove.className = "row-button danger"; remove.innerHTML = ICONS.trash; remove.append(document.createTextNode("删除")); remove.setAttribute("aria-label", `删除账号 ${user.username}`); remove.disabled = user.current || users.length <= 1 || demoteBlocked; remove.title = user.current ? "不能删除当前登录账号" : demoteBlocked ? "至少保留一个管理员" : users.length <= 1 ? "至少保留一个账号" : ""; remove.onclick = () => openDeleteDialog(user.username);
+          actionWrap.append(reset,roleBtn,remove); actions.appendChild(actionWrap); row.append(userCell,role,status,actions); body.appendChild(row);
         });
+      };
+      const changeRole = async (username, role) => {
+        try {
+          await apiRequest(`${api}/${encodeURIComponent(username)}`,{method:"PUT",body:JSON.stringify({role})});
+          showToast(role === "admin" ? `已将 ${username} 提升为管理员` : `已将 ${username} 调整为普通用户`);
+          await loadUsers();
+        } catch (err) { showToast(err.message); }
       };
       const closeDialog = dialog => { if (!pendingDialogs.has(dialog)) dialog.close(); };
       document.querySelectorAll("[data-close]").forEach(button => button.addEventListener("click", () => closeDialog(button.closest("dialog"))));
@@ -308,9 +374,11 @@ body,button,input{font-family:var(--font-sans);letter-spacing:0}.admin-brand .ra
           input.type = "password";
           syncPasswordToggle(button);
         });
-        $("dialog-title").textContent = mode === "add" ? "添加管理员" : "重置密码";
-        $("dialog-desc").textContent = mode === "add" ? "创建一个新的管理员账号" : `为 ${username} 设置一个新密码`;
+        $("dialog-title").textContent = mode === "add" ? "添加用户" : "重置密码";
+        $("dialog-desc").textContent = mode === "add" ? "创建一个新的登录账号" : `为 ${username} 设置一个新密码`;
         $("username-field").style.display = mode === "add" ? "block" : "none";
+        $("role-field").style.display = mode === "add" ? "block" : "none";
+        userDialog.querySelector('input[name="dialog-role"][value="user"]').checked = true;
         $("dialog-username").value = mode === "add" ? "" : username;
         $("dialog-password").value = ""; $("dialog-confirm").value = "";
         $("dialog-error").classList.remove("visible"); setPending(userDialog, false); $("dialog-submit").disabled = false;
@@ -328,12 +396,12 @@ body,button,input{font-family:var(--font-sans);letter-spacing:0}.admin-brand .ra
         const version = versionOf(userDialog), submittedMode = mode, submittedUser = editingUser;
         setPending(userDialog, true); $("dialog-submit").disabled = true; $("dialog-submit").textContent = "正在保存…";
         try {
-          if (submittedMode === "add") await apiRequest(api,{method:"POST",body:JSON.stringify({username,password})});
+          if (submittedMode === "add") { const role = userDialog.querySelector('input[name="dialog-role"]:checked').value; await apiRequest(api,{method:"POST",body:JSON.stringify({username,password,role})}); }
           else var result = await apiRequest(`${api}/${encodeURIComponent(submittedUser)}`,{method:"PUT",body:JSON.stringify({password})});
           if (!isCurrent(userDialog, version)) return;
           setPending(userDialog, false); userDialog.close();
           if (submittedMode === "reset" && result.reauth) { location.href = prefix + "__dufs_login__?next=" + encodeURIComponent(prefix + "__dufs_admin__"); return; }
-          showToast(submittedMode === "add" ? `管理员 ${username} 已创建` : `已重置 ${submittedUser} 的密码`);
+          showToast(submittedMode === "add" ? `账号 ${username} 已创建` : `已重置 ${submittedUser} 的密码`);
           await loadUsers();
         } catch (err) {
           if (!isCurrent(userDialog, version)) return;
@@ -346,12 +414,15 @@ body,button,input{font-family:var(--font-sans);letter-spacing:0}.admin-brand .ra
         try {
           await apiRequest(`${api}/${encodeURIComponent(username)}`,{method:"DELETE"});
           if (!isCurrent(deleteDialog, version)) return;
-          setPending(deleteDialog, false); deleteDialog.close(); showToast(`管理员 ${username} 已删除`); await loadUsers();
+          setPending(deleteDialog, false); deleteDialog.close(); showToast(`账号 ${username} 已删除`); await loadUsers();
         } catch (err) {
           if (!isCurrent(deleteDialog, version)) return;
           $("delete-error").textContent = err.message; $("delete-error").classList.add("visible"); setPending(deleteDialog, false); $("delete-submit").disabled = false;
         } finally { if (isCurrent(deleteDialog, version)) $("delete-submit").textContent = "确认删除"; }
       });
+      $("account-button").addEventListener("click", e => { e.stopPropagation(); const m=$("account-menu"); const open=m.hidden; m.hidden=!open; $("account-button").setAttribute("aria-expanded", String(open)); });
+      document.addEventListener("click", e => { const m=$("account-menu"); if (!m.hidden && !e.target.closest(".account-wrap")) { m.hidden=true; $("account-button").setAttribute("aria-expanded","false"); } });
+      document.addEventListener("keydown", e => { if (e.key==="Escape") { const m=$("account-menu"); if (!m.hidden) { m.hidden=true; $("account-button").setAttribute("aria-expanded","false"); } } });
       $("logout").addEventListener("click", async () => { try { await fetch(prefix + "__dufs_login__?logout",{method:"POST",credentials:"same-origin"}); } finally { location.href = prefix; } });
       loadUsers();
     })();
