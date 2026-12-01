@@ -1,8 +1,24 @@
+# dufs-cn 配置示例
+# 复制为 config.yaml 后使用；Docker 部署时放到 ./config/ 目录下
+
 port: 5000
 allow-upload: true
 allow-delete: true
 allow-search: true
 allow-archive: true
+
+# 认证规则格式：'用户名:密码哈希@路径:权限'
+# 密码哈希用 SHA512-crypt，生成方式（任选其一）：
+#   openssl passwd -6 '你的密码'
+#   mkpasswd -m sha-512 '你的密码'
+# 也可以在网页后台（用户管理）添加/重置账号，会自动写入此文件
 auth:
-  - 'admin:$6$REPLACE_WITH_SHA512_CRYPT_HASH@/:rw'
-  - '@/:ro'
+  - 'admin:$6$REPLACE_WITH_SHA512_CRYPT_HASH@/:rw'   # 管理员：全部权限
+  - '@/:ro'                                          # 匿名用户：仅浏览和下载（删除此行则关闭匿名访问）
+
+# 角色与文件所有者数据会自动保存到本文件同目录的
+# dufs-roles.json 和 dufs-owners.json，无需手工维护
+
+# 可选：自定义站点名称与 Logo
+# site-name: 我的文件站
+# site-logo: /config/logo.png
