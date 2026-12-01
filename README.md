@@ -17,6 +17,20 @@
 - 上传下载体验优化：传输面板、断点续传提示、错误码与友好错误提示
 - Docker Compose 与原生 systemd 两种部署方式（见 [DEPLOYMENT.md](DEPLOYMENT.md)）
 
+## 界面截图 / Screenshots
+
+| 文件浏览（匿名） | 文件浏览（管理员） |
+| --- | --- |
+| ![匿名首页](docs/screenshots/01-home-anonymous.png) | ![管理员首页](docs/screenshots/03-home-admin.png) |
+
+| 登录弹窗 | 用户管理 |
+| --- | --- |
+| ![登录弹窗](docs/screenshots/02-login-dialog.png) | ![用户管理](docs/screenshots/04-user-management.png) |
+
+| 新建文件夹 | 移动端 |
+| --- | --- |
+| ![新建文件夹](docs/screenshots/06-new-folder.png) | ![移动端首页](docs/screenshots/05-home-mobile.png) |
+
 ### Docker 快速开始
 
 ```bash
