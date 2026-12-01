@@ -174,6 +174,7 @@ function applyBranding() {
       const img = document.createElement("img");
       img.src = logo;
       img.alt = name || "站点 logo";
+      img.style.cssText = "width:100%;height:100%;object-fit:contain";
       $logo.replaceChildren(img);
     }
   }
@@ -197,6 +198,7 @@ async function ready() {
   setupRowActionMenus();
   setupItemDialog();
   setupDeleteDialog();
+  setupLoginDialog();
   addBreadcrumb(DATA.href, DATA.uri_prefix);
   updateAccessBadge();
   document.querySelector(".file-workspace").classList.toggle("editor-mode", DATA.kind !== "Index");
@@ -1151,11 +1153,96 @@ async function setupAuth() {
     showAuthenticatedUser(DATA.user);
   } else {
     $loginBtn.classList.remove("hidden");
-    $loginBtn.addEventListener("click", () => {
-      const next = encodeURIComponent(location.href);
-      location.href = `${DATA.uri_prefix}__dufs_login__?next=${next}`;
-    });
+    $loginBtn.addEventListener("click", () => openLoginDialog());
   }
+}
+
+let loginDialogPending = false;
+
+/**
+ * 打开登录弹窗；message 用于会话过期等提示场景
+ */
+function openLoginDialog(message) {
+  const dialog = document.getElementById("login-dialog");
+  if (!dialog || dialog.open || loginDialogPending) return;
+  const $error = document.getElementById("login-error");
+  if (message) {
+    $error.textContent = message;
+    $error.classList.add("visible");
+  } else {
+    $error.classList.remove("visible");
+  }
+  document.getElementById("login-password").value = "";
+  document.body.classList.add("dialog-open");
+  dialog.showModal();
+  requestAnimationFrame(() => document.getElementById("login-username").focus());
+}
+
+function setupLoginDialog() {
+  const dialog = document.getElementById("login-dialog");
+  if (!dialog) return;
+  const form = document.getElementById("login-form");
+  const $username = document.getElementById("login-username");
+  const $password = document.getElementById("login-password");
+  const $error = document.getElementById("login-error");
+  const $submit = document.getElementById("login-submit");
+  const $cancel = document.getElementById("login-cancel");
+  const $close = document.getElementById("login-dialog-x");
+
+  const setPending = pending => {
+    loginDialogPending = pending;
+    form.setAttribute("aria-busy", String(pending));
+    $username.disabled = pending;
+    $password.disabled = pending;
+    $cancel.disabled = pending;
+    $close.disabled = pending;
+    $submit.disabled = pending;
+    $submit.textContent = pending ? "登录中…" : "登录";
+  };
+  const fail = message => {
+    $error.textContent = message;
+    $error.classList.add("visible");
+  };
+  const close = () => { if (!loginDialogPending) dialog.close(); };
+  $cancel.addEventListener("click", close);
+  $close.addEventListener("click", close);
+  dialog.addEventListener("cancel", event => { if (loginDialogPending) event.preventDefault(); });
+  dialog.addEventListener("click", event => { if (event.target === dialog) close(); });
+  dialog.addEventListener("close", () => {
+    sessionRedirecting = false;
+    if (!document.querySelector("dialog[open]")) document.body.classList.remove("dialog-open");
+  });
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (loginDialogPending) return;
+    const username = $username.value.trim();
+    const password = $password.value;
+    if (!username || !password) {
+      fail("请输入用户名和密码");
+      return;
+    }
+    $error.classList.remove("visible");
+    setPending(true);
+    try {
+      const res = await fetch(`${DATA.uri_prefix}__dufs_login__`, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ username, password }).toString(),
+        credentials: "same-origin",
+      });
+      if (res.ok) {
+        location.reload();
+        return;
+      }
+      if (res.status === 401) fail("用户名或密码错误");
+      else if (res.status === 429) fail("尝试过于频繁，请 1 分钟后再试");
+      else fail("登录失败，请稍后重试");
+    } catch {
+      fail("网络异常，请稍后重试");
+    } finally {
+      setPending(false);
+    }
+  });
 }
 
 async function getDownloadUrl(originalHref) {
@@ -2663,7 +2750,7 @@ function friendlyError(err) {
 function redirectToLogin() {
   if (!DATA?.auth || sessionRedirecting) return;
   sessionRedirecting = true;
-  location.href = `${DATA.uri_prefix}__dufs_login__?next=${encodeURIComponent(location.href)}`;
+  openLoginDialog("登录已过期，请重新登录");
 }
 
 async function request(url, options = {}) {

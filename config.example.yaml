@@ -21,4 +21,6 @@ auth:
 
 # 可选：自定义站点名称与 Logo
 # site-name: 我的文件站
-# site-logo: /config/logo.png
+# 把 logo.png（或 logo.jpg/logo.svg/logo.webp）放到本配置文件的同目录，
+# 然后启用下一行即可，无需打进镜像或仓库：
+# site-logo: /__dufs_site_logo__

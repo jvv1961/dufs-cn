@@ -138,6 +138,12 @@ svg {
   object-fit: contain;
 }
 
+/* 自定义 logo 是透明底图片：去掉默认蓝色底和投影，避免上下蓝边 */
+.rail-logo:has(img) {
+  background: transparent;
+  box-shadow: none;
+}
+
 .rail-logo svg {
   width: 19px;
   height: 19px;
@@ -1717,7 +1723,7 @@ body.view-grid .file-grid {
 .account-menu {
   top: calc(100% + 12px);
   right: 0;
-  width: 224px;
+  width: 124px;
 }
 
 .account-summary {
@@ -2110,6 +2116,10 @@ body.dialog-open {
   font-family: Consolas, monospace;
   font-size: 11px;
   overflow-wrap: anywhere;
+}
+
+.login-dialog .dialog-field + .dialog-field {
+  margin-top: 14px;
 }
 
 .delete-dialog .dialog-actions {

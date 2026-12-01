@@ -34,7 +34,7 @@
                 <span class="avatar" id="user-avatar" aria-hidden="true">A</span><span class="user-name"></span><span class="account-chevron" aria-hidden="true">▾</span>
               </button>
               <div class="popover account-menu" id="account-menu" role="menu" hidden>
-                <div class="account-summary"><strong class="account-display-name"></strong><span>已登录当前文件空间</span></div>
+                <div class="account-summary"><strong class="account-display-name"></strong></div>
                 <a class="admin-entry hidden" href="__PATH_PREFIX____dufs_admin__" role="menuitem">
                   <svg width="16" height="16" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></g></svg>
                   <span>用户管理</span>
@@ -216,6 +216,32 @@
       <div class="dialog-error" id="delete-error" role="alert" aria-live="polite"></div>
       <div class="dialog-actions"><button type="button" class="dialog-button dialog-cancel" id="delete-dialog-cancel">取消</button><button type="button" class="dialog-button dialog-submit danger-button" id="delete-confirm">确认删除</button></div>
     </div>
+  </dialog>
+
+  <dialog class="item-dialog login-dialog" id="login-dialog" aria-labelledby="login-dialog-title">
+    <form class="item-dialog-form" id="login-form" novalidate>
+      <div class="dialog-top">
+        <span class="dialog-symbol"><span class="file-icon"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></g></svg></span></span>
+        <button type="button" class="dialog-close" id="login-dialog-x" aria-label="关闭"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 6 12 12"/><path d="m18 6-12 12"/></g></svg></button>
+      </div>
+      <div class="dialog-heading">
+        <h2 id="login-dialog-title">登录</h2>
+        <p id="login-dialog-description">登录以上传和管理文件</p>
+      </div>
+      <div class="dialog-field">
+        <label for="login-username">用户名</label>
+        <input id="login-username" type="text" maxlength="256" autocomplete="username" spellcheck="false" required>
+      </div>
+      <div class="dialog-field">
+        <label for="login-password">密码</label>
+        <input id="login-password" type="password" maxlength="1024" autocomplete="current-password" required>
+      </div>
+      <div class="dialog-error" id="login-error" role="alert" aria-live="polite"></div>
+      <div class="dialog-actions">
+        <button type="button" class="dialog-button dialog-cancel" id="login-cancel">取消</button>
+        <button type="submit" class="dialog-button dialog-submit" id="login-submit">登录</button>
+      </div>
+    </form>
   </dialog>
 
   <div class="drop-hint" aria-hidden="true">

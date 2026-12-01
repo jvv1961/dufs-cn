@@ -62,6 +62,7 @@ const INDEX_JS: &str = include_str!("../assets/index.js");
 const LOGIN_HTML: &str = include_str!("../assets/login.html");
 const ADMIN_HTML: &str = include_str!("../assets/admin.html");
 const FAVICON_ICO: &[u8] = include_bytes!("../assets/favicon.ico");
+const LOGO_PNG: &[u8] = include_bytes!("../assets/logo.png");
 
 // Static assets are served as immutable. Include their content in the URL so a
 // deployment never leaves browsers running the previous UI from cache.
@@ -91,6 +92,7 @@ const EDITABLE_TEXT_MAX_SIZE: u64 = 4194304; // 4M
 const RESUMABLE_UPLOAD_MIN_SIZE: u64 = 20971520; // 20M
 const HEALTH_CHECK_PATH: &str = "__dufs__/health";
 const LOGIN_PATH: &str = "__dufs_login__";
+const SITE_LOGO_PATH: &str = "__dufs_site_logo__";
 const ADMIN_PATH: &str = "__dufs_admin__";
 const ADMIN_USERS_PATH: &str = "__dufs_admin__/users";
 const SESSION_COOKIE: &str = "dufs_session";
@@ -1226,6 +1228,17 @@ impl Server {
         Ok(())
     }
 
+    /// Site logo with the `@assets/` shorthand resolved to the fingerprinted
+    /// built-in assets URL.
+    fn resolved_site_logo(&self) -> Option<String> {
+        self.args.site_logo.as_deref().map(|logo| {
+            logo.replace(
+                "@assets/",
+                &format!("{}{}", self.args.uri_prefix, self.assets_prefix),
+            )
+        })
+    }
+
     fn render_html(&self, html: &str) -> String {
         let site_name = self
             .args
@@ -1241,14 +1254,15 @@ impl Server {
             .map(|name| escape_str_pcdata(name).to_string())
             .unwrap_or_else(|| "Dufs".to_string());
         let default_icon = "<svg viewBox=\"0 0 16 16\"><path d=\"M1 3.5A1.5 1.5 0 0 1 2.5 2h3.379a1.5 1.5 0 0 1 1.06.44l.708.707a1.5 1.5 0 0 0 1.06.44H13.5A1.5 1.5 0 0 1 15 5.085v6.415a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 1 11.5v-8z\"/></svg>";
-        let brand_icon = match &self.args.site_logo {
+        let site_logo = self.resolved_site_logo();
+        let brand_icon = match &site_logo {
             Some(logo) => format!(
-                "<img src=\"{}\" alt=\"\" style=\"width:100%;height:100%;object-fit:cover;border-radius:inherit\">",
+                "<img src=\"{}\" alt=\"\" style=\"width:100%;height:100%;object-fit:contain\">",
                 escape_str_pcdata(logo)
             ),
             None => default_icon.to_string(),
         };
-        let favicon = match &self.args.site_logo {
+        let favicon = match &site_logo {
             Some(logo) => format!("<link rel=\"icon\" href=\"{}\">", escape_str_pcdata(logo)),
             None => "<link rel=\"icon\" type=\"image/x-icon\" href=\"__ASSETS_PREFIX__favicon.ico\">"
                 .to_string(),
@@ -1289,6 +1303,26 @@ impl Server {
             if !head_only {
                 *res.body_mut() = body_full(output);
             }
+            return Ok(true);
+        }
+        // Built-in site logo: serve `<config_dir>/logo.(png|jpg|jpeg|svg|webp)` so the
+        // logo can be customized without rebuilding or shipping it in the repo.
+        if req_path == SITE_LOGO_PATH {
+            if let Some(dir) = self.args.config_path.as_ref().and_then(|p| p.parent()) {
+                for name in ["logo.png", "logo.jpg", "logo.jpeg", "logo.svg", "logo.webp"] {
+                    let path = dir.join(name);
+                    if path.is_file() {
+                        self.handle_send_file(&path, headers, head_only, res)
+                            .await?;
+                        res.headers_mut().insert(
+                            "cache-control",
+                            HeaderValue::from_static("public, max-age=300"),
+                        );
+                        return Ok(true);
+                    }
+                }
+            }
+            status_not_found(res);
             return Ok(true);
         }
         let legacy_assets_prefix = format!("__dufs_v{}__/", env!("CARGO_PKG_VERSION"));
@@ -1343,6 +1377,15 @@ impl Server {
                             .typed_insert(ContentLength(FAVICON_ICO.len() as u64));
                         if !head_only {
                             *res.body_mut() = body_full(FAVICON_ICO);
+                        }
+                    }
+                    "logo.png" => {
+                        res.headers_mut()
+                            .insert("content-type", HeaderValue::from_static("image/png"));
+                        res.headers_mut()
+                            .typed_insert(ContentLength(LOGO_PNG.len() as u64));
+                        if !head_only {
+                            *res.body_mut() = body_full(LOGO_PNG);
                         }
                     }
                     _ => {
@@ -1589,7 +1632,7 @@ impl Server {
             editable,
             admin,
             site_name: self.args.site_name.clone(),
-            site_logo: self.args.site_logo.clone(),
+            site_logo: self.resolved_site_logo(),
         };
         res.headers_mut()
             .typed_insert(ContentType::from(mime_guess::mime::TEXT_HTML_UTF_8));
@@ -1895,7 +1938,7 @@ impl Server {
             user,
             admin,
             site_name: self.args.site_name.clone(),
-            site_logo: self.args.site_logo.clone(),
+            site_logo: self.resolved_site_logo(),
             paths,
         };
         let output = if has_query_flag(query_params, "json") {
