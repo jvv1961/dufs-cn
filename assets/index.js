@@ -180,9 +180,9 @@ function applyBranding() {
 }
 
 async function ready() {
-  $pathsTable = document.querySelector(".paths-table");
-  $pathsTableHead = document.querySelector(".paths-table thead");
-  $pathsTableBody = document.querySelector(".paths-table tbody");
+  $pathsTable = document.querySelector(".files-wrap .paths-table");
+  $pathsTableHead = document.querySelector(".paths-header thead");
+  $pathsTableBody = document.querySelector(".files-wrap .paths-table tbody");
   $uploadersTable = document.querySelector(".uploaders-table");
   $emptyFolder = document.querySelector(".empty-folder");
   $editor = document.querySelector(".editor");
@@ -898,6 +898,7 @@ function renderPathsTableBody() {
   document.querySelector(".file-grid")?.replaceChildren();
   $pathsTable.classList.remove("hidden");
   $pathsTable.parentElement?.classList.remove("hidden");
+  document.querySelector(".files-head")?.classList.remove("hidden");
   if (paths.length > 0) {
     const showMove =
       (DATA.allow_upload && DATA.allow_delete) ||
@@ -909,6 +910,7 @@ function renderPathsTableBody() {
   } else {
     renderEmptyFolder(DIR_EMPTY_NOTE);
     $pathsTable.parentElement?.classList.add("hidden");
+    document.querySelector(".files-head")?.classList.add("hidden");
   }
 }
 
@@ -2544,6 +2546,7 @@ function applyCategoryFilter(filter) {
   const total = paths.length;
   $pathsTable.classList.toggle("hidden", visible === 0);
   $pathsTable.parentElement?.classList.toggle("hidden", visible === 0);
+  document.querySelector(".files-head")?.classList.toggle("hidden", visible === 0);
   if (visible > 0) $emptyFolder.classList.add("hidden");
   else renderEmptyFolder(total > 0 ? "该分类下暂无项目" : DIR_EMPTY_NOTE);
 
